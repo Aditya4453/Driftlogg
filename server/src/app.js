@@ -1,4 +1,5 @@
 import express from "express"
+import helmet from "helmet"
 import cors from "cors"
 import cookieParser from "cookie-parser"
 import { env } from "./config/env.js"
@@ -14,10 +15,21 @@ import { authLimiter } from "./middleware/security.js"
 export function createApp() {
   const app = express()
 
+  // Trust proxy for secure cookies and rate limiting behind reverse proxies (Render / Cloudflare)
+  app.set("trust proxy", 1)
+
+  // Helmet for HTTP security headers
+  app.use(helmet())
+
   // 1. CORS: must allow credentials and name the frontend origin (cookies will not work otherwise)
+  const allowedOrigins = env.clientUrl
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean)
+
   app.use(
     cors({
-      origin: env.clientUrl.split(",").map((o) => o.trim()),
+      origin: allowedOrigins,
       credentials: true,
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization"],
@@ -33,6 +45,7 @@ export function createApp() {
   app.use("/api/auth/register", authLimiter)
 
   // 4. Base routes
+  app.use("/health", healthRoutes)
   app.use("/api/health", healthRoutes)
   app.use("/api/auth", authRoutes)
 
