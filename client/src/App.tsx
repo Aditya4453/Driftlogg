@@ -495,7 +495,13 @@ export default function App() {
           onScan={() => setPage("scan")}
         />
       ) : page === "settings" ? (
-        <SettingsPage />
+        <SettingsPage
+          currentUser={currentUser}
+          onUserUpdated={(updated) => {
+            setCurrentUser(updated)
+            refreshSummary()
+          }}
+        />
       ) : page === "docs" ? (
         <DocumentationPage onScan={() => setPage("scan")} />
       ) : page === "profile" ? (
@@ -583,6 +589,8 @@ export default function App() {
             },
 
             suggestion: r.suggestion,
+            evidence: r.evidence,
+            replacement: r.replacement,
           }))}
           riskFilter={riskFilter}
           onRiskFilterChange={setRiskFilter}

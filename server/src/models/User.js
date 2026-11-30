@@ -2,6 +2,8 @@ import mongoose from "mongoose"
 
 import bcrypt from "bcryptjs"
 
+import { decryptSecret, encryptSecret } from "../utils/crypto.js"
+
 const { Schema } = mongoose
 
 // Global platform roles (handover spec). "user" = Developer, "admin" = Super Admin.
@@ -47,6 +49,8 @@ const userSchema = new Schema(
     timezone: { type: String, default: "UTC" },
 
     twoFactorEnabled: { type: Boolean, default: false },
+
+    githubToken: { type: String, select: false }, // AES-256-GCM encrypted PAT
   },
 
   {
@@ -57,6 +61,7 @@ const userSchema = new Schema(
 
       transform(_doc, ret) {
         delete ret.password // never send the hash to the client
+        delete ret.githubToken // never send the encrypted or raw PAT to the client
 
         return ret
       },
@@ -90,6 +95,16 @@ userSchema.methods.comparePassword = function comparePassword(plainPassword) {
   if (!this.password) return Promise.resolve(false)
 
   return bcrypt.compare(plainPassword, this.password)
+}
+
+/** Encrypts and stores a personal GitHub PAT using AES-256-GCM. */
+userSchema.methods.setGithubToken = function setGithubToken(plainToken) {
+  this.githubToken = encryptSecret(plainToken)
+}
+
+/** Decrypts the stored GitHub PAT (requires .select("+githubToken") on query). */
+userSchema.methods.getGithubToken = function getGithubToken() {
+  return this.githubToken ? decryptSecret(this.githubToken) : null
 }
 
 export const User = mongoose.models.User || mongoose.model("User", userSchema)

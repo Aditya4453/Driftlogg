@@ -7,6 +7,10 @@ import type {
   DeploymentFinding,
 } from "../../types"
 import deploymentService from "../../services/deployment.service"
+import {
+  downloadAuditMarkdown,
+  downloadGitPatch,
+} from "../../utils/exportReport"
 
 interface ProjectDetailViewProps {
   project?: Project | null
@@ -46,6 +50,10 @@ export function ProjectDetailView({
     useState<Record<string, boolean>>({})
   const [copiedPatchId, setCopiedPatchId] = useState<string | null>(null)
   const [traceOpen, setTraceOpen] = useState(true)
+  const [exportFeedback, setExportFeedback] = useState<{
+    type: "info" | "error"
+    message: string
+  } | null>(null)
 
   const deployPollingTimerRef = useRef<number | null>(null)
 
@@ -123,6 +131,27 @@ export function ProjectDetailView({
     setTimeout(() => {
       setCopiedPatchId(null)
     }, 2000)
+  }
+
+  const handleExportAuditMarkdown = () => {
+    const filename = downloadAuditMarkdown({
+      project,
+      packages,
+      deployScan,
+      healthScore,
+    })
+    setExportFeedback({
+      type: "info",
+      message: `Exported audit report to ${filename}.`,
+    })
+  }
+
+  const handleDownloadGitPatch = () => {
+    const result = downloadGitPatch({ project, deployScan })
+    setExportFeedback({
+      type: result.downloaded ? "info" : "error",
+      message: result.message,
+    })
   }
 
   const totalCount = packages.length
@@ -211,7 +240,23 @@ export function ProjectDetailView({
             </p>
           </div>
         </div>
-        <div className="project-actions">
+        <div className="project-actions" style={{ flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={handleExportAuditMarkdown}
+          >
+            <Icon name="file" size={15} />
+            Export Audit (.md)
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={handleDownloadGitPatch}
+          >
+            <Icon name="code" size={15} />
+            Download Fixes (.patch)
+          </button>
           {project?.repositoryUrl && (
             <a
               href={project.repositoryUrl}
@@ -240,6 +285,48 @@ export function ProjectDetailView({
           )}
         </div>
       </section>
+
+      {exportFeedback && (
+        <div
+          role="status"
+          style={{
+            marginBottom: "18px",
+            padding: "10px 14px",
+            borderRadius: "8px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            fontSize: "12px",
+            border:
+              exportFeedback.type === "info"
+                ? "1px solid rgba(212, 255, 0, 0.35)"
+                : "1px solid rgba(245, 158, 11, 0.45)",
+            background:
+              exportFeedback.type === "info"
+                ? "rgba(212, 255, 0, 0.06)"
+                : "rgba(245, 158, 11, 0.08)",
+            color:
+              exportFeedback.type === "info" ? "var(--lime)" : "#f59e0b",
+          }}
+        >
+          <span>{exportFeedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setExportFeedback(null)}
+            style={{
+              background: "none",
+              border: "none",
+              color: "inherit",
+              cursor: "pointer",
+              fontSize: "12px",
+            }}
+            aria-label="Dismiss export message"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Tab Switcher: Dependency Risk vs Deployment Readiness */}
       <div className="detail-tabs">

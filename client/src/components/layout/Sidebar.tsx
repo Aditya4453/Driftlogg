@@ -1,5 +1,8 @@
 import { Icon } from "../common"
+import { API_BASE_URL } from "../../services/apiClient"
 import type { Page } from "../../types"
+
+const SWAGGER_DOCS_URL = `${API_BASE_URL.replace(/\/api\/?$/, "")}/api-docs`
 
 interface SidebarProps {
   page: Page
@@ -91,6 +94,16 @@ export function Sidebar({
           Documentation
           <Icon name="arrow" size={14} />
         </button>
+        <a
+          className="sidebar-link"
+          href={SWAGGER_DOCS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Icon name="file" />
+          API Docs (Swagger)
+          <Icon name="arrow" size={14} />
+        </a>
       </div>
     </aside>
   )
