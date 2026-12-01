@@ -4,15 +4,25 @@ import { adminService, type SystemStats } from "../../services"
 import type { User, Project } from "../../types"
 
 interface AdminDashboardProps {
+  currentUser?: User | null
   onBackToWorkspace: () => void
 }
 
-export function AdminDashboard({ onBackToWorkspace }: AdminDashboardProps) {
+export function AdminDashboard({
+  currentUser,
+  onBackToWorkspace,
+}: AdminDashboardProps) {
   const [stats, setStats] = useState<SystemStats | null>(null)
   const [users, setUsers] = useState<User[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<"users" | "projects">("users")
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null)
+  const [clearingCache, setClearingCache] = useState(false)
+  const [feedback, setFeedback] = useState<{
+    type: "info" | "error"
+    message: string
+  } | null>(null)
 
   const loadAdminData = async () => {
     setLoading(true)
@@ -25,6 +35,14 @@ export function AdminDashboard({ onBackToWorkspace }: AdminDashboardProps) {
       setStats(statsData)
       setUsers(usersData)
       setProjects(projectsData)
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Failed to load admin governance telemetry.",
+      })
     } finally {
       setLoading(false)
     }
@@ -34,25 +52,85 @@ export function AdminDashboard({ onBackToWorkspace }: AdminDashboardProps) {
     loadAdminData()
   }, [])
 
+  const handleRoleChange = async (
+    targetUser: User,
+    nextRole: "user" | "admin",
+  ) => {
+    if (targetUser.role === nextRole) return
+    setUpdatingUserId(targetUser._id)
+    setFeedback(null)
+    try {
+      const updated = await adminService.updateUserRole(targetUser._id, nextRole)
+      setUsers((prev) =>
+        prev.map((u) => (u._id === targetUser._id ? updated : u)),
+      )
+      setFeedback({
+        type: "info",
+        message: `Updated ${updated.email} role to ${updated.role.toUpperCase()}.`,
+      })
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message:
+          err instanceof Error ? err.message : "Failed to update user role.",
+      })
+    } finally {
+      setUpdatingUserId(null)
+    }
+  }
+
+  const handleClearCache = async () => {
+    setClearingCache(true)
+    setFeedback(null)
+    try {
+      const result = await adminService.clearPackageCache()
+      setFeedback({
+        type: "info",
+        message: `${result.message} (${result.deletedCount} entries removed).`,
+      })
+      await loadAdminData()
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message:
+          err instanceof Error ? err.message : "Failed to clear package cache.",
+      })
+    } finally {
+      setClearingCache(false)
+    }
+  }
+
   return (
     <section className="product-page admin-page">
       <div className="page-heading command-heading compact">
         <div>
-          <p className="eyebrow">Platform Administration / System Audit</p>
+          <p className="eyebrow">Platform Administration / Governance</p>
           <h1>
             Global Telemetry
             <br />
             <em>& Access Control.</em>
           </h1>
           <p>
-            Monitor cross-organization scan volume, risk signals, and
-            provisioned user accounts.
+            Monitor cross-organization scan volume, verdict outcomes, cache
+            efficiency, and provisioned user roles.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "10px" }}>
-          <button className="secondary-button" onClick={loadAdminData}>
+        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <button
+            className="secondary-button"
+            onClick={handleClearCache}
+            disabled={clearingCache}
+          >
+            <Icon name="shield" size={14} />
+            {clearingCache ? "Clearing Cache..." : "Clear Package Cache"}
+          </button>
+          <button
+            className="secondary-button"
+            onClick={loadAdminData}
+            disabled={loading}
+          >
             <Icon name="activity" size={14} />
-            Refresh data
+            {loading ? "Refreshing..." : "Refresh data"}
           </button>
           <button className="primary-button" onClick={onBackToWorkspace}>
             <Icon name="arrow" size={14} />
@@ -60,6 +138,46 @@ export function AdminDashboard({ onBackToWorkspace }: AdminDashboardProps) {
           </button>
         </div>
       </div>
+
+      {feedback && (
+        <div
+          role="status"
+          style={{
+            marginBottom: "18px",
+            padding: "10px 14px",
+            borderRadius: "8px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            fontSize: "12px",
+            border:
+              feedback.type === "info"
+                ? "1px solid rgba(212, 255, 0, 0.35)"
+                : "1px solid rgba(239, 68, 68, 0.45)",
+            background:
+              feedback.type === "info"
+                ? "rgba(212, 255, 0, 0.06)"
+                : "rgba(239, 68, 68, 0.1)",
+            color: feedback.type === "info" ? "var(--lime)" : "#f87171",
+          }}
+        >
+          <span>{feedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            style={{
+              background: "none",
+              border: "none",
+              color: "inherit",
+              cursor: "pointer",
+              fontSize: "12px",
+            }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {stats && (
         <section className="metrics-grid">
@@ -150,6 +268,48 @@ export function AdminDashboard({ onBackToWorkspace }: AdminDashboardProps) {
               </small>
             </div>
           </div>
+
+          <div className="metric-card">
+            <div className="metric-icon blue">
+              <Icon name="shield" />
+            </div>
+            <div>
+              <span className="eyebrow" style={{ color: "#768398" }}>
+                Scan Verdicts
+              </span>
+              <h2
+                style={{ fontSize: "20px", fontWeight: "700", margin: "6px 0" }}
+              >
+                {stats.verdictCounts?.ready ?? 0}R /{" "}
+                {stats.verdictCounts?.review ?? 0}W /{" "}
+                {stats.verdictCounts?.blocked ?? 0}B
+              </h2>
+              <small style={{ color: "#768398", fontSize: "11px" }}>
+                Ready / Review / Blocked
+              </small>
+            </div>
+          </div>
+
+          <div className="metric-card">
+            <div className="metric-icon blue">
+              <Icon name="activity" />
+            </div>
+            <div>
+              <span className="eyebrow" style={{ color: "#768398" }}>
+                PackageCache Telemetry
+              </span>
+              <h2
+                style={{ fontSize: "20px", fontWeight: "700", margin: "6px 0" }}
+              >
+                {stats.cacheStats?.hits ?? 0} hits ·{" "}
+                {stats.cacheStats?.misses ?? 0} misses
+              </h2>
+              <small style={{ color: "#38d99f", fontSize: "11px" }}>
+                {stats.cacheStats?.hitRate ?? 0}% hit rate ·{" "}
+                {stats.cacheStats?.activeEntries ?? 0} active entries
+              </small>
+            </div>
+          </div>
         </section>
       )}
 
@@ -189,42 +349,69 @@ export function AdminDashboard({ onBackToWorkspace }: AdminDashboardProps) {
                   <th>Name</th>
                   <th>Email</th>
                   <th>Role</th>
+                  <th>Governance Action</th>
                   <th>Registered</th>
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u._id}>
-                    <td>
-                      <code>{u._id}</code>
-                    </td>
-                    <td>
-                      <strong>{u.name}</strong>
-                    </td>
-                    <td>{u.email}</td>
-                    <td>
-                      <span
-                        className="role-badge"
-                        style={{
-                          background:
-                            u.role === "admin" ? "#2d1f4d" : "#172336",
-                          color: u.role === "admin" ? "#c084fc" : "#7dd3fc",
-                          border: `1px solid ${
-                            u.role === "admin" ? "#6b21a8" : "#0284c7"
-                          }`,
-                          padding: "2px 8px",
-                          borderRadius: "4px",
-                          fontSize: "11px",
-                        }}
-                      >
-                        {u.role.toUpperCase()}
-                      </span>
-                    </td>
-                    <td>
-                      <code>{new Date(u.createdAt).toLocaleDateString()}</code>
-                    </td>
-                  </tr>
-                ))}
+                {users.map((u) => {
+                  const isSelf = currentUser?._id === u._id
+                  const nextRole = u.role === "admin" ? "user" : "admin"
+                  return (
+                    <tr key={u._id}>
+                      <td>
+                        <code>{u._id}</code>
+                      </td>
+                      <td>
+                        <strong>{u.name}</strong>
+                      </td>
+                      <td>{u.email}</td>
+                      <td>
+                        <span
+                          className="role-badge"
+                          style={{
+                            background:
+                              u.role === "admin" ? "#2d1f4d" : "#172336",
+                            color: u.role === "admin" ? "#c084fc" : "#7dd3fc",
+                            border: `1px solid ${
+                              u.role === "admin" ? "#6b21a8" : "#0284c7"
+                            }`,
+                            padding: "2px 8px",
+                            borderRadius: "4px",
+                            fontSize: "11px",
+                          }}
+                        >
+                          {u.role.toUpperCase()}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={isSelf || updatingUserId === u._id}
+                          onClick={() => handleRoleChange(u, nextRole)}
+                          style={{ padding: "5px 10px", fontSize: "11px" }}
+                          title={
+                            isSelf
+                              ? "You cannot change your own role"
+                              : `Switch role to ${nextRole}`
+                          }
+                        >
+                          {updatingUserId === u._id
+                            ? "Updating..."
+                            : isSelf
+                              ? "Current Admin"
+                              : u.role === "admin"
+                                ? "Demote to User"
+                                : "Promote to Admin"}
+                        </button>
+                      </td>
+                      <td>
+                        <code>{new Date(u.createdAt).toLocaleDateString()}</code>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -306,4 +493,5 @@ export function AdminDashboard({ onBackToWorkspace }: AdminDashboardProps) {
   )
 }
 
+export { AdminDashboard as AdminPanelPage }
 export default AdminDashboard

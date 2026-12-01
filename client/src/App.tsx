@@ -10,7 +10,13 @@ import type {
   UserSummary,
 } from "./types"
 
-import { authService, projectService, scanService } from "./services"
+import {
+  authService,
+  projectService,
+  scanService,
+  RATE_LIMIT_EVENT,
+  type RateLimitEventDetail,
+} from "./services"
 
 import { AppShell } from "./components/layout"
 
@@ -90,7 +96,28 @@ export default function App() {
 
   const [activeScan, setActiveScan] = useState<Scan | null>(null)
 
+  const [rateLimitBanner, setRateLimitBanner] =
+    useState<RateLimitEventDetail | null>(null)
+
   const pollingTimerRef = useRef<number | null>(null)
+
+  // Listen for HTTP 429 responses dispatched by apiClient
+  useEffect(() => {
+    const handleRateLimit = (event: Event) => {
+      const customEvent = event as CustomEvent<RateLimitEventDetail>
+      setRateLimitBanner(
+        customEvent.detail || {
+          status: 429,
+          message: "Too many requests",
+        },
+      )
+    }
+
+    window.addEventListener(RATE_LIMIT_EVENT, handleRateLimit)
+    return () => {
+      window.removeEventListener(RATE_LIMIT_EVENT, handleRateLimit)
+    }
+  }, [])
 
   const refreshSummary = async () => {
     try {
@@ -114,6 +141,12 @@ export default function App() {
           setCurrentUser(user)
           if (user) {
             refreshSummary()
+            if (
+              window.location.pathname === "/admin" &&
+              user.role === "admin"
+            ) {
+              setPage("admin")
+            }
           }
         }
       } catch {
@@ -253,6 +286,9 @@ export default function App() {
     setInspected(null)
     setPage("home")
     setMenuOpen(false)
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.history.replaceState(null, "", "/")
+    }
   }
 
   // Contract-driven polling scan flow
@@ -265,15 +301,21 @@ export default function App() {
     packageJson?: Record<string, unknown>
 
     packageLockJson?: Record<string, unknown>
+
+    projectId?: string
+
+    bypassCache?: boolean
   }) => {
     setScanRunning(true)
 
     setScanStage(1)
 
-    let targetProjectId: string | null = null
+    let targetProjectId: string | null = payload.projectId || null
 
     try {
-      if (payload.sourceType === "github_repo" && payload.repositoryUrl) {
+      if (targetProjectId) {
+        setActiveProjectId(targetProjectId)
+      } else if (payload.sourceType === "github_repo" && payload.repositoryUrl) {
         const targetNorm = normalizeRepoUrl(payload.repositoryUrl)
         const existing = projects.find(
           (p) =>
@@ -348,49 +390,58 @@ export default function App() {
 
       pollingTimerRef.current = window.setInterval(
         async () => {
-          if (currentStep < 4) {
-            currentStep += 1
-            setScanStage(currentStep)
-          }
-
-          // Query status from contract service
-          const latestScan = await scanService.getScanById(scan._id)
-          setActiveScan(latestScan)
-
-          if (latestScan.status === "completed") {
-            if (pollingTimerRef.current) {
-              window.clearInterval(pollingTimerRef.current)
-
-              pollingTimerRef.current = null
+          try {
+            if (currentStep < 4) {
+              currentStep += 1
+              setScanStage(currentStep)
             }
 
-            // Fetch fresh risk reports and user summary from backend contract
-            const [updatedReports, updatedProjects] = await Promise.all([
-              scanService.getProjectReport(targetProjectId!),
+            // Query status from contract service
+            const latestScan = await scanService.getScanById(scan._id)
+            setActiveScan(latestScan)
 
-              projectService.getProjects(),
-            ])
+            if (latestScan.status === "completed") {
+              if (pollingTimerRef.current) {
+                window.clearInterval(pollingTimerRef.current)
 
-            setReports(updatedReports)
+                pollingTimerRef.current = null
+              }
 
-            setProjects(updatedProjects)
+              // Fetch fresh risk reports and user summary from backend contract
+              const [updatedReports, updatedProjects] = await Promise.all([
+                scanService.getProjectReport(targetProjectId!),
 
-            refreshSummary()
+                projectService.getProjects(),
+              ])
 
-            setScanRunning(false)
+              setReports(updatedReports)
 
-            setShowScan(false)
+              setProjects(updatedProjects)
 
-            openProject(targetProjectId!)
-          } else if (latestScan.status === "failed") {
+              refreshSummary()
+
+              setScanRunning(false)
+
+              setShowScan(false)
+
+              openProject(targetProjectId!)
+            } else if (latestScan.status === "failed") {
+              if (pollingTimerRef.current) {
+                window.clearInterval(pollingTimerRef.current)
+
+                pollingTimerRef.current = null
+              }
+
+              setScanRunning(false)
+
+              setShowScan(false)
+            }
+          } catch {
             if (pollingTimerRef.current) {
               window.clearInterval(pollingTimerRef.current)
-
               pollingTimerRef.current = null
             }
-
             setScanRunning(false)
-
             setShowScan(false)
           }
         },
@@ -413,52 +464,150 @@ export default function App() {
     }
   }
 
+  const isAdmin = currentUser?.role === "admin"
+
+  const navigateToPage = (targetPage: Page) => {
+    const resolvedPage: Page =
+      targetPage === "admin" && !isAdmin ? "dashboard" : targetPage
+    setPage(resolvedPage)
+    setMenuOpen(false)
+    if (typeof window !== "undefined") {
+      const targetPath = resolvedPage === "admin" ? "/admin" : "/"
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(null, "", targetPath)
+      }
+    }
+  }
+
+  const handleForceFreshScan = (targetProject: Project) => {
+    setPage("scan")
+    handleStartScan({
+      projectId: targetProject._id,
+      sourceType: targetProject.sourceType,
+      repositoryUrl: targetProject.repositoryUrl || undefined,
+      packageJson: targetProject.packageJson,
+      packageLockJson: targetProject.packageLockJson,
+      bypassCache: true,
+    })
+  }
+
+  const rateLimitBannerElement = rateLimitBanner ? (
+    <div
+      role="alert"
+      data-testid="rate-limit-banner"
+      style={{
+        position: "fixed",
+        top: "14px",
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 9999,
+        maxWidth: "680px",
+        width: "calc(100% - 32px)",
+        padding: "12px 16px",
+        borderRadius: "10px",
+        border: "1px solid rgba(239, 68, 68, 0.65)",
+        background: "rgba(38, 13, 18, 0.96)",
+        color: "#fecaca",
+        boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "12px",
+        fontSize: "13px",
+      }}
+    >
+      <div>
+        <strong style={{ color: "#f87171" }}>
+          Rate Limit Triggered (HTTP 429) — Please retry shortly
+        </strong>
+        {rateLimitBanner.message && (
+          <div style={{ fontSize: "12px", color: "#fca5a5", marginTop: "2px" }}>
+            {rateLimitBanner.message}
+            {rateLimitBanner.retryAfter
+              ? ` (Retry-After: ${rateLimitBanner.retryAfter}s)`
+              : ""}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => setRateLimitBanner(null)}
+        style={{
+          background: "rgba(255, 255, 255, 0.08)",
+          border: "1px solid rgba(254, 202, 202, 0.35)",
+          borderRadius: "6px",
+          color: "#fecaca",
+          padding: "5px 10px",
+          cursor: "pointer",
+          fontSize: "12px",
+          flexShrink: 0,
+        }}
+        aria-label="Dismiss rate limit alert"
+      >
+        Dismiss
+      </button>
+    </div>
+  ) : null
+
   if (page === "home") {
     return (
-      <HomePage
-        onLogin={() => setPage("login")}
-        onSignup={() => setPage("signup")}
-      />
+      <>
+        {rateLimitBannerElement}
+        <HomePage
+          onLogin={() => setPage("login")}
+          onSignup={() => setPage("signup")}
+        />
+      </>
     )
   }
 
   if (page === "login" || page === "signup") {
     return (
-      <AuthPage
-        mode={page}
-        onHome={() => setPage("home")}
-        onComplete={(user: User) => {
-          setCurrentUser(user)
+      <>
+        {rateLimitBannerElement}
+        <AuthPage
+          mode={page}
+          onHome={() => setPage("home")}
+          onComplete={(user: User) => {
+            setCurrentUser(user)
 
-          goDashboard()
-        }}
-        onSwitch={() => setPage(page === "login" ? "signup" : "login")}
-      />
+            if (
+              typeof window !== "undefined" &&
+              window.location.pathname === "/admin" &&
+              user.role === "admin"
+            ) {
+              setPage("admin")
+            } else {
+              goDashboard()
+            }
+          }}
+          onSwitch={() => setPage(page === "login" ? "signup" : "login")}
+        />
+      </>
     )
   }
 
-  const isAdmin = currentUser?.role === "admin"
-
   return (
-    <AppShell
-      page={page}
-      currentUser={currentUser}
-      menuOpen={menuOpen}
-      projectCount={projects.length}
-      isAdmin={isAdmin}
-      monthlyScansUsed={userSummary?.monthlyScansUsed ?? 0}
-      monthlyScanLimit={userSummary?.monthlyScanLimit ?? 25}
-      daysUntilReset={userSummary?.daysUntilReset ?? 30}
-      onToggleMenu={() => setMenuOpen(!menuOpen)}
-      onNavigate={(targetPage) => {
-        setPage(targetPage)
-
-        setMenuOpen(false)
-      }}
-    >
-      {page === "admin" ? (
-        <AdminDashboard onBackToWorkspace={goDashboard} />
-      ) : page === "projects" ? (
+    <>
+      {rateLimitBannerElement}
+      <AppShell
+        page={page === "admin" && !isAdmin ? "dashboard" : page}
+        currentUser={currentUser}
+        menuOpen={menuOpen}
+        projectCount={projects.length}
+        isAdmin={isAdmin}
+        monthlyScansUsed={userSummary?.monthlyScansUsed ?? 0}
+        monthlyScanLimit={userSummary?.monthlyScanLimit ?? 25}
+        daysUntilReset={userSummary?.daysUntilReset ?? 30}
+        onToggleMenu={() => setMenuOpen(!menuOpen)}
+        onNavigate={navigateToPage}
+      >
+        {page === "admin" && isAdmin ? (
+          <AdminDashboard
+            currentUser={currentUser}
+            onBackToWorkspace={goDashboard}
+          />
+        ) : page === "projects" ? (
         <ProjectDirectory
           projects={projects}
           onOpen={openProject}
@@ -593,6 +742,7 @@ export default function App() {
             replacement: r.replacement,
           }))}
           riskFilter={riskFilter}
+          scanRunning={scanRunning}
           onRiskFilterChange={setRiskFilter}
           onInspectPackage={(pkg) => {
             const matchingReport = reports.find(
@@ -629,6 +779,7 @@ export default function App() {
           }}
           onGoBack={goDashboard}
           onRunScan={() => setPage("scan")}
+          onForceFreshScan={handleForceFreshScan}
         />
       )}
 
@@ -645,6 +796,7 @@ export default function App() {
         packageData={inspected}
         onClose={() => setInspected(null)}
       />
-    </AppShell>
+      </AppShell>
+    </>
   )
 }

@@ -5,8 +5,10 @@ import type {
   Project,
   DeploymentScan,
   DeploymentFinding,
+  Scan,
 } from "../../types"
 import deploymentService from "../../services/deployment.service"
+import scanService from "../../services/scan.service"
 import {
   downloadAuditMarkdown,
   downloadGitPatch,
@@ -16,25 +18,32 @@ interface ProjectDetailViewProps {
   project?: Project | null
   packages: PackageDependency[]
   riskFilter: string
+  scanRunning?: boolean
   onRiskFilterChange: (filter: string) => void
   onInspectPackage: (pkg: PackageDependency) => void
   onGoBack: () => void
   onRunScan: () => void
+  onForceFreshScan?: (project: Project) => void
 }
 
 export function ProjectDetailView({
   project,
   packages,
   riskFilter,
+  scanRunning = false,
   onRiskFilterChange,
   onInspectPackage,
   onGoBack,
   onRunScan,
+  onForceFreshScan,
 }: ProjectDetailViewProps) {
   // Navigation Tabs: 'dependency' vs 'deployment'
   const [activeTab, setActiveTab] = useState<"dependency" | "deployment">(
     "dependency",
   )
+
+  // Latest Dependency Scan telemetry (for PackageCache hits/misses)
+  const [latestDepScan, setLatestDepScan] = useState<Scan | null>(null)
 
   // Dependency Filter States
   const [packageSearch, setPackageSearch] = useState("")
@@ -56,6 +65,29 @@ export function ProjectDetailView({
   } | null>(null)
 
   const deployPollingTimerRef = useRef<number | null>(null)
+
+  // Load latest dependency scan telemetry whenever project or report packages change
+  useEffect(() => {
+    let mounted = true
+    if (project?._id) {
+      scanService
+        .getProjectScans(project._id)
+        .then((scans) => {
+          if (!mounted) return
+          const completed =
+            scans.find((s) => s.status === "completed") || scans[0] || null
+          setLatestDepScan(completed)
+        })
+        .catch(() => {
+          if (mounted) setLatestDepScan(null)
+        })
+    } else {
+      setLatestDepScan(null)
+    }
+    return () => {
+      mounted = false
+    }
+  }, [project?._id, project?.updatedAt, packages.length])
 
   // Load latest deployment report whenever project changes
   useEffect(() => {
@@ -269,10 +301,30 @@ export function ProjectDetailView({
             </a>
           )}
           {activeTab === "dependency" ? (
-            <button className="primary-button" onClick={onRunScan}>
-              <Icon name="activity" />
-              Run new scan
-            </button>
+            <>
+              {project && onForceFreshScan && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => onForceFreshScan(project)}
+                  disabled={scanRunning}
+                  title="Re-run dependency scan while bypassing PackageCache"
+                >
+                  <Icon name="shield" size={15} />
+                  {scanRunning
+                    ? "Running fresh scan..."
+                    : "Force Fresh Scan (Bypass Cache)"}
+                </button>
+              )}
+              <button
+                className="primary-button"
+                onClick={onRunScan}
+                disabled={scanRunning}
+              >
+                <Icon name="activity" />
+                Run new scan
+              </button>
+            </>
           ) : (
             <button
               className="primary-button"
@@ -358,7 +410,7 @@ export function ProjectDetailView({
 
       {activeTab === "dependency" ? (
         <>
-          <div className="scan-meta">
+          <div className="scan-meta" style={{ flexWrap: "wrap", alignItems: "center" }}>
             <span>
               <i className="online-dot" />
               {project?.updatedAt
@@ -369,6 +421,27 @@ export function ProjectDetailView({
               {totalCount} {totalCount === 1 ? "dependency" : "dependencies"}{" "}
               analyzed
             </span>
+            {latestDepScan && (
+              <span
+                data-testid="cache-telemetry-badge"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "3px 9px",
+                  borderRadius: "999px",
+                  border: "1px solid rgba(107, 129, 255, 0.35)",
+                  background: "rgba(107, 129, 255, 0.1)",
+                  color: "#a5b4fc",
+                  fontFamily: "'DM Mono', monospace",
+                  fontSize: "10px",
+                }}
+              >
+                Cache Hits: {latestDepScan.cacheStats?.hits ?? 0} | Cache
+                Misses: {latestDepScan.cacheStats?.misses ?? 0}
+                {latestDepScan.bypassCache ? " · Fresh (Bypassed)" : ""}
+              </span>
+            )}
           </div>
 
           <section className="report-overview">

@@ -61,6 +61,9 @@ export function executeScanInBackground(
         options: {
           blockThresholdScore: payload.blockThresholdScore,
           flagArchivedRepositories: payload.flagArchivedRepositories,
+          bypassCache: Boolean(
+            payload.bypassCache || payload.options?.bypassCache,
+          ),
           ...payload.options,
         },
       }
@@ -84,6 +87,7 @@ export function executeScanInBackground(
           transitiveCount,
           verdict: analysis.summary?.verdict,
           overallScore: analysis.summary?.overallScore,
+          cacheStats: analysis.cacheStats,
           sourcesUnavailable: analysis.sourcesUnavailable,
         },
       )
@@ -97,6 +101,7 @@ export function executeScanInBackground(
         mediumRiskCount: analysis.summary?.mediumRiskCount,
         lowRiskCount: analysis.summary?.lowRiskCount,
         sourcesUnavailable: analysis.sourcesUnavailable,
+        cacheStats: analysis.cacheStats,
         ruleVersion: analysis.ruleVersion,
       }
 

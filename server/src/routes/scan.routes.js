@@ -22,7 +22,8 @@ router.use(requireAuth)
  */
 const triggerScan = async (req, res, next) => {
   try {
-    const { sourceType, repositoryUrl, packageJson } = req.body || {}
+    const { sourceType, repositoryUrl, packageJson, bypassCache } =
+      req.body || {}
 
     // Support both ('github' | 'upload') and ('github_repo' | 'package_json')
     let normalizedSourceType = sourceType
@@ -35,6 +36,7 @@ const triggerScan = async (req, res, next) => {
       sourceType: normalizedSourceType,
       repositoryUrl,
       packageJson,
+      bypassCache: Boolean(bypassCache),
     })
 
     // Phase 4: Trigger background dependency analyzer worker

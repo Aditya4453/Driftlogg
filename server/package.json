@@ -14,7 +14,8 @@
     "test": "node --test --test-concurrency=1 tests/*.test.js",
     "db:check": "node scripts/db-check.js",
     "db:demo": "node scripts/db-demo.js",
-    "db:demo:remove": "node scripts/db-demo.js --remove"
+    "db:demo:remove": "node scripts/db-demo.js --remove",
+    "seed:demo": "node src/scripts/seedDemoUsers.js"
   },
   "dependencies": {
     "@babel/parser": "^8.1.2",

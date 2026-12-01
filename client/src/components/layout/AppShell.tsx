@@ -39,7 +39,7 @@ export function AppShell({
 
   projectCount = 0,
 
-  isAdmin = true,
+  isAdmin = false,
 
   monthlyScansUsed = 0,
 
@@ -67,6 +67,7 @@ export function AppShell({
       <Sidebar
         page={page}
         menuOpen={menuOpen}
+        currentUser={currentUser}
         projectCount={projectCount}
         isAdmin={isAdmin}
         monthlyScansUsed={monthlyScansUsed}

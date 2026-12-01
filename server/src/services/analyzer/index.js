@@ -26,7 +26,11 @@ export async function runDependencyAnalysis(input, logger = null) {
   const security = await analyzeSecurity(manifest.dependencies, logger)
 
   // Stage 3: Ecosystem Enrichment
-  const enrichment = await enrichDependencies(manifest.dependencies, logger)
+  const enrichment = await enrichDependencies(
+    manifest.dependencies,
+    logger,
+    input?.options,
+  )
 
   // Stage 4: Evidence-Backed Scoring
   const scored = scoreDependencies(
@@ -50,6 +54,7 @@ export async function runDependencyAnalysis(input, logger = null) {
     reports: scored.reports,
     summary: scored.summary,
     sourcesUnavailable,
+    cacheStats: enrichment.cacheStats || { hits: 0, misses: 0 },
     ruleVersion: RULE_VERSION,
   }
 }
