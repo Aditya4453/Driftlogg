@@ -4,6 +4,8 @@ import { USER_ROLES } from "../models/User.js"
 
 import { AppError, assertObjectId, notFound } from "../utils/errors.js"
 
+import { decryptSecret, encryptSecret } from "../utils/crypto.js"
+
 import { assertSuperAdmin } from "./access.service.js"
 
 import { createWorkspace } from "./workspace.service.js"
@@ -67,7 +69,28 @@ export async function verifyCredentials(email, password) {
 
   await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } })
 
-  return User.findById(user._id).select("-password")
+  const safeUser = await User.findById(user._id).select("-password")
+  const hasGithubToken = await hasUserGithubToken(user._id)
+  return { ...safeUser.toJSON(), hasGithubToken }
+}
+
+/** Returns true if the user currently has a non-empty encrypted GitHub PAT stored. */
+export async function hasUserGithubToken(userId) {
+  if (!userId) return false
+  return Boolean(
+    await User.exists({
+      _id: userId,
+      githubToken: { $exists: true, $nin: [null, ""] },
+    }),
+  )
+}
+
+/** Loads and decrypts the user's personal GitHub PAT for backend scan execution only. */
+export async function getDecryptedGithubToken(userId) {
+  if (!userId) return null
+  const user = await User.findById(userId).select("+githubToken")
+  if (!user?.githubToken) return null
+  return decryptSecret(user.githubToken)
 }
 
 export async function getUserById(userId) {
@@ -184,6 +207,8 @@ export async function getUserSummary(user) {
     }
   }
 
+  const hasGithubToken = await hasUserGithubToken(user._id)
+
   return {
     totalProjects,
     totalScansRun,
@@ -199,32 +224,68 @@ export async function getUserSummary(user) {
       role: user.role,
       timezone: user.timezone || "UTC",
       twoFactorEnabled: Boolean(user.twoFactorEnabled),
+      hasGithubToken,
       createdAt: user.createdAt,
     },
   }
 }
 
 /**
- * Updates profile fields (name, timezone) for a user.
+ * Updates profile fields (name, timezone, githubToken) for a user.
+ * Passing githubToken as "" or null removes the stored token.
+ * Never returns the raw or encrypted token.
  */
-export async function updateUserProfile(userId, { name, timezone }) {
+export async function updateUserProfile(
+  userId,
+  { name, timezone, githubToken } = {},
+) {
   assertObjectId(userId, "user id")
   const update = {}
+  const unset = {}
+
   if (typeof name === "string" && name.trim()) {
     update.name = name.trim()
   }
   if (typeof timezone === "string" && timezone.trim()) {
     update.timezone = timezone.trim()
   }
-  if (Object.keys(update).length === 0) {
+
+  if (githubToken !== undefined) {
+    if (
+      githubToken === null ||
+      (typeof githubToken === "string" && githubToken.trim() === "")
+    ) {
+      unset.githubToken = 1
+    } else if (typeof githubToken === "string") {
+      const trimmedToken = githubToken.trim()
+      if (
+        /\s/.test(trimmedToken) ||
+        trimmedToken.length < 10 ||
+        trimmedToken.length > 255
+      ) {
+        throw new AppError("Invalid GitHub Personal Access Token format", 400)
+      }
+      update.githubToken = encryptSecret(trimmedToken)
+    } else {
+      throw new AppError("Invalid GitHub Personal Access Token format", 400)
+    }
+  }
+
+  if (Object.keys(update).length === 0 && Object.keys(unset).length === 0) {
     throw new AppError("No valid profile fields provided for update", 400)
   }
 
-  const user = await User.findByIdAndUpdate(userId, { $set: update }, {
-    new: true,
+  const updateOps = {}
+  if (Object.keys(update).length > 0) updateOps.$set = update
+  if (Object.keys(unset).length > 0) updateOps.$unset = unset
+
+  const user = await User.findByIdAndUpdate(userId, updateOps, {
+    returnDocument: "after",
     runValidators: true,
   }).select("-password")
 
   if (!user) throw notFound("User")
-  return user
+
+  const hasGithubToken = await hasUserGithubToken(user._id)
+  return { ...user.toJSON(), hasGithubToken }
 }

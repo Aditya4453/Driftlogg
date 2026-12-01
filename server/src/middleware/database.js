@@ -38,6 +38,10 @@ export function errorHandler(error, _req, res, _next) {
   if (error instanceof AppError)
     return res.status(error.status).json({ message: error.message })
 
+  if (error?.message?.startsWith("CORS blocked")) {
+    return res.status(403).json({ message: error.message })
+  }
+
   if (error instanceof mongoose.Error.ValidationError) {
     const details = Object.values(error.errors).map((e) => e.message)
 

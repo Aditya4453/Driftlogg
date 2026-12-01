@@ -11,12 +11,12 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 // and API on different domains). Localhost: SameSite=Lax so the browser keeps the cookie.
 
 function cookieOptions() {
-  const prod = isProduction()
+  const prod = process.env.NODE_ENV === "production" || isProduction()
 
   return {
     httpOnly: true,
-    secure: prod,
-    sameSite: prod ? "none" : "lax",
+    secure: process.env.NODE_ENV === "production",
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
     path: "/",
   }
 }

@@ -162,11 +162,26 @@ flowchart TD
 
 ```
 driftlogg/
-├── docs/                               # Architectural & developer specifications
-│   ├── ARCHITECTURE_BLUEPRINT.md       # Component hierarchies & data flow
-│   ├── TECHNICAL_DOCUMENTATION.md      # API contracts & schema references
-│   └── README.md                       # Documentation index
-├── public/                             # Static frontend assets & favicon
+├── client/                             # React 19 + TypeScript + Vite Frontend
+│   ├── public/                         # Static frontend assets & favicon
+│   ├── src/                            # Application components, features, services
+│   │   ├── components/                 # Reusable UI primitives, AppShell, and overlays
+│   │   │   ├── common/                 # DonutChart, Icon, Logo, RiskBadge
+│   │   │   ├── layout/                 # AppShell, Topbar, Sidebar
+│   │   │   └── overlays/               # EvidenceDrawer, ScanModal
+│   │   ├── data/                       # Mock fallback events & packages
+│   │   ├── features/                   # Route views (activity, admin, dashboard, projects, etc.)
+│   │   ├── services/                   # Typed API client services (auth, project, scan, deploy)
+│   │   ├── types/                      # Domain TypeScript interfaces and types
+│   │   ├── App.tsx                     # Root router & application state orchestrator
+│   │   ├── index.css                   # Tailwind CSS v4 styling & dark theme tokens
+│   │   └── main.tsx                    # Application DOM mount
+│   ├── .env.example                    # Frontend environment template (VITE_API_URL)
+│   ├── index.html                      # Vite HTML shell
+│   ├── package.json                    # Frontend dependencies & scripts
+│   ├── tsconfig.json                   # TypeScript compiler configuration
+│   ├── vercel.json                     # Vercel SPA client rewrite routing
+│   └── vite.config.ts                  # Vite build configuration & plugins
 ├── server/                             # Express 5 Backend
 │   ├── scripts/                        # Database verification & demonstration scripts
 │   │   ├── db-check.js                 # Read-only Atlas connectivity & collection check
@@ -185,36 +200,15 @@ driftlogg/
 │   │   ├── app.js                      # Express application factory & middleware setup
 │   │   └── server.js                   # Server entrypoint with graceful shutdown
 │   ├── tests/                          # 46 automated test suites (112 unit/integration tests)
-│   ├── .env.example                    # Sample environment template (no credentials)
-│   ├── package.json                    # Backend dependencies & test scripts
-│   └── package-lock.json               # Backend lockfile
-├── src/                                # React 19 Frontend
-│   ├── components/                     # Reusable UI primitives, AppShell, and overlays
-│   │   ├── common/                     # DonutChart, Icon, Logo, RiskBadge
-│   │   ├── layout/                     # AppShell, Topbar, Sidebar
-│   │   └── overlays/                   # EvidenceDrawer, ScanModal
-│   ├── data/                           # Mock fallback events & packages
-│   ├── features/                       # Route views
-│   │   ├── activity/                   # Activity telemetry stream
-│   │   ├── admin/                      # Superadmin management console
-│   │   ├── dashboard/                  # OverviewDashboard & risk lane cards
-│   │   ├── documentation/              # In-app user guide
-│   │   ├── profile/                    # User settings & workspace stats
-│   │   ├── projects/                   # ProjectDirectory & ProjectDetailView
-│   │   ├── public/                     # HomePage & AuthPage
-│   │   ├── scan/                       # ScanPage workbench & processing visualizer
-│   │   └── settings/                   # Policy thresholds & configuration
-│   ├── services/                       # Typed API client services (auth, project, scan, deploy)
-│   ├── types/                          # Domain TypeScript interfaces and types
-│   ├── App.tsx                         # Root router & application state orchestrator
-│   ├── index.css                       # Tailwind CSS v4 styling & dark theme tokens
-│   └── main.tsx                        # Application DOM mount
-├── .gitignore                          # Protected exclusions (.env, node_modules, build outputs)
-├── index.html                          # Vite HTML entrypoint shell
-├── package.json                        # Frontend manifest & build scripts
-├── package-lock.json                   # Frontend lockfile
-├── tsconfig.json                       # TypeScript compiler configuration
-├── vite.config.ts                      # Vite build configuration & plugins
+│   ├── .env.example                    # Sample backend environment template (no credentials)
+│   └── package.json                    # Backend dependencies & test scripts
+├── docs/                               # Architectural & developer specifications
+│   ├── ARCHITECTURE_BLUEPRINT.md       # Component hierarchies & data flow
+│   ├── TECHNICAL_DOCUMENTATION.md      # API contracts & schema references
+│   └── README.md                       # Documentation index
+├── .gitignore                          # Protected exclusions (.env, node_modules, dist)
+├── package.json                        # Monorepo orchestration scripts
+├── render.yaml                         # Render Web Service blueprint for backend API
 └── README.md                           # Project documentation (this file)
 ```
 
@@ -237,81 +231,117 @@ driftlogg/
    cd Driftlogg
    ```
 
-2. **Install frontend dependencies (from root directory):**
+2. **Install client and server dependencies:**
    ```bash
-   npm ci
-   ```
+   # Install client dependencies
+   npm --prefix client install
 
-3. **Install backend dependencies (from server directory):**
-   ```bash
-   cd server
-   npm ci
-   cd ..
+   # Install server dependencies
+   npm --prefix server install
    ```
 
 ---
 
 ## Environment Variable Configuration
 
+### 1. Backend (`server/.env`)
 The backend loads configuration from `server/.env`. This file is ignored by Git to prevent exposing credentials.
 
-1. **Copy the example configuration:**
-   ```bash
-   # On Windows (PowerShell):
-   Copy-Item server/.env.example server/.env
+Copy the example configuration:
+```bash
+# On Windows (PowerShell):
+Copy-Item server/.env.example server/.env
 
-   # On Linux / macOS:
-   cp server/.env.example server/.env
-   ```
+# On Linux / macOS:
+cp server/.env.example server/.env
+```
 
-2. **Configure `server/.env` parameters:**
-   ```ini
-   # MongoDB Atlas Connection String
-   # Format: mongodb+srv://<USERNAME>:<PASSWORD>@<CLUSTER>.mongodb.net/driftlogg?retryWrites=true&w=majority
-   MONGO_URI=mongodb+srv://<USER>:<PASSWORD>@<CLUSTER>.mongodb.net/driftlogg?retryWrites=true&w=majority
+Configure `server/.env` parameters:
+```ini
+# MongoDB Atlas Connection String
+MONGO_URI=mongodb+srv://<USER>:<PASSWORD>@<CLUSTER>.mongodb.net/driftlogg?retryWrites=true&w=majority
 
-   # Port for the Express API
-   PORT=5000
+# Port for the Express API
+PORT=5000
 
-   # Frontend origin allowed by CORS
-   CLIENT_URL=http://localhost:5173
+# Frontend origin allowed by CORS
+CLIENT_URL=http://localhost:5173
 
-   # Secret key for signing JWT tokens (generate a long random hex string)
-   JWT_SECRET=your_locally_generated_secret_key_here
+# Secret key for signing JWT tokens (generate a long random string)
+JWT_SECRET=your_locally_generated_secret_key_here
 
-   # Environment mode
-   NODE_ENV=development
+# Environment mode
+NODE_ENV=development
 
-   # Optional: Custom DNS servers if Atlas SRV lookup requires explicit resolvers
-   DNS_SERVERS=8.8.8.8,1.1.1.1
-   ```
+# Optional: Custom DNS servers if Atlas SRV lookup requires explicit resolvers
+DNS_SERVERS=8.8.8.8,1.1.1.1
+```
 
-3. **Verify database connectivity:**
-   ```bash
-   cd server
-   npm run db:check
-   cd ..
-   ```
-   *Expected output: `Database connection OK`.*
+### 2. Frontend (`client/.env`)
+Optional in development (defaults to `http://localhost:5000/api`). For custom API ports or production builds:
+```bash
+# On Windows (PowerShell):
+Copy-Item client/.env.example client/.env
+
+# On Linux / macOS:
+cp client/.env.example client/.env
+```
+```ini
+VITE_API_URL=http://localhost:5000/api
+```
+
+Verify backend database connectivity:
+```bash
+npm --prefix server run db:check
+```
+*Expected output: `Database connection OK`.*
 
 ---
 
 ## Running Frontend & Backend
 
-For local development, run the backend and frontend in separate terminal windows:
+You can run both tiers concurrently or in separate terminals:
 
-### Terminal 1: Backend Server
+### Terminal 1: Backend API Server
 ```bash
-cd server
-npm run dev
+npm --prefix server run dev
+# or from root: npm run server:dev
 ```
-*The Express API will start on `http://localhost:5000/api` with health checks available at `http://localhost:5000/api/health`.*
+*The Express API will start on `http://localhost:5000/api` with health checks available at `http://localhost:5000/api/health` and `http://localhost:5000/health`.*
 
 ### Terminal 2: Frontend Client
 ```bash
-npm run dev -- --port 5173
+npm --prefix client run dev
+# or from root: npm run dev
 ```
-*The React Vite development server will start on `http://localhost:5173`.*
+*The React Vite development server will start on `http://localhost:5173` (or configured port).*
+
+---
+
+## Production Deployment Guide
+
+### 1. Backend on Render (`render.yaml`)
+- **Runtime:** Node.js
+- **Root Directory:** `server`
+- **Build Command:** `npm install`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/api/health`
+- **Environment Variables:**
+  - `NODE_ENV`: `production`
+  - `PORT`: `10000`
+  - `MONGO_URI`: `mongodb+srv://...`
+  - `JWT_SECRET`: `<strong-random-hex-string>`
+  - `CLIENT_ORIGIN`: `https://your-driftlogg-client.vercel.app`
+
+### 2. Frontend on Vercel
+- **Framework Preset:** Vite
+- **Root Directory:** `client`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Install Command:** `npm install`
+- **Environment Variables:**
+  - `VITE_API_URL`: `https://your-driftlogg-api.onrender.com/api`
+- **SPA Rewrites:** Automatically handled by `client/vercel.json`.
 
 ---
 
@@ -404,7 +434,7 @@ DriftLogg uses MongoDB with Mongoose ODM schemas:
 
 ## Contributors
 
-DriftLogg is designed and developed by our university engineering team:
+DriftLogg is designed and developed by :
 
 - **Aditya** — GitHub: [@Aditya4453](https://github.com/Aditya4453)
 - **Dhriti** — GitHub: [@dhriti-gupta-06](https://github.com/dhriti-gupta-06)

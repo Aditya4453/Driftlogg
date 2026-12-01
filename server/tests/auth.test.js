@@ -221,19 +221,50 @@ describe("authentication API (/api/auth)", () => {
   describe("CORS", () => {
     it("allows credentials from the frontend origin", async () => {
       const res = await request(app)
-
         .options("/api/auth/login")
-
         .set("Origin", "http://localhost:5173")
-
         .set("Access-Control-Request-Method", "POST")
 
       assert.equal(
         res.headers["access-control-allow-origin"],
         "http://localhost:5173",
       )
-
       assert.equal(res.headers["access-control-allow-credentials"], "true")
+    })
+
+    it("allows preflight and credentials from production vercel app", async () => {
+      const res = await request(app)
+        .options("/api/auth/login")
+        .set("Origin", "https://driftlogg-gold.vercel.app")
+        .set("Access-Control-Request-Method", "POST")
+
+      assert.equal(
+        res.headers["access-control-allow-origin"],
+        "https://driftlogg-gold.vercel.app",
+      )
+      assert.equal(res.headers["access-control-allow-credentials"], "true")
+    })
+
+    it("allows preflight from vercel preview deployments", async () => {
+      const res = await request(app)
+        .options("/api/auth/login")
+        .set("Origin", "https://driftlogg-preview-123.vercel.app")
+        .set("Access-Control-Request-Method", "GET")
+
+      assert.equal(
+        res.headers["access-control-allow-origin"],
+        "https://driftlogg-preview-123.vercel.app",
+      )
+      assert.equal(res.headers["access-control-allow-credentials"], "true")
+    })
+
+    it("blocks unauthorized origins", async () => {
+      const res = await request(app)
+        .get("/health")
+        .set("Origin", "https://malicious-site.com")
+
+      assert.equal(res.status, 403)
+      assert.match(res.body.message, /CORS blocked for origin/i)
     })
   })
 

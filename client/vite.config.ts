@@ -4,7 +4,28 @@ import tailwindcss from "@tailwindcss/vite"
 import fs from "node:fs"
 import path from "node:path"
 
-import siteConfiguration from "./.figma/make/site.json"
+let siteConfiguration: FigmaSiteConfiguration = {
+  description:
+    "Helps software engineers scan projects for abandoned and high-risk open-source dependencies, review maintenance signals, and address risks before deployment.",
+  robots: {
+    index: false,
+  },
+  accessibility: {
+    addBypassLinks: false,
+  },
+}
+const currentDir = import.meta.dirname || path.resolve(".")
+try {
+  const localSitePath = path.resolve(currentDir, "./.figma/make/site.json")
+  const parentSitePath = path.resolve(currentDir, "../.figma/make/site.json")
+  if (fs.existsSync(localSitePath)) {
+    siteConfiguration = JSON.parse(fs.readFileSync(localSitePath, "utf-8"))
+  } else if (fs.existsSync(parentSitePath)) {
+    siteConfiguration = JSON.parse(fs.readFileSync(parentSitePath, "utf-8"))
+  }
+} catch {
+  // Use default configuration
+}
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -30,7 +51,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        "@": path.resolve(__dirname, "./src"),
+        "@": path.resolve(currentDir, "./src"),
       },
     },
     server: {

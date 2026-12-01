@@ -38,7 +38,7 @@ const triggerScan = async (req, res, next) => {
     })
 
     // Phase 4: Trigger background dependency analyzer worker
-    executeScanInBackground(scan._id, project, req.body)
+    executeScanInBackground(scan._id, project, req.body, req.user._id)
 
     res.status(201).json(scan)
   } catch (err) {

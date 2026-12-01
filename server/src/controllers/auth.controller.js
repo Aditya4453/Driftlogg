@@ -1,5 +1,6 @@
 import {
   getUserSummary,
+  hasUserGithubToken,
   registerUser,
   updateUserProfile,
   verifyCredentials,
@@ -22,7 +23,7 @@ export async function register(req, res) {
 
   sendTokenCookie(res, user)
 
-  res.status(201).json(user) // toJSON removes the password hash
+  res.status(201).json({ ...user.toJSON(), hasGithubToken: false }) // toJSON removes the password hash
 }
 
 // POST /api/auth/login -> 200 + user, sets the token cookie
@@ -50,8 +51,13 @@ export function logout(_req, res) {
 
 // GET /api/auth/me -> current user (requireAuth already loaded it without password)
 
-export function me(req, res) {
-  res.status(200).json(req.user)
+export async function me(req, res, next) {
+  try {
+    const hasGithubToken = await hasUserGithubToken(req.user._id)
+    res.status(200).json({ ...req.user.toJSON(), hasGithubToken })
+  } catch (err) {
+    next(err)
+  }
 }
 
 // GET /api/auth/summary -> live account and workspace stats

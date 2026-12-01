@@ -33,7 +33,10 @@ router.post(
       })
 
       // Run 5-stage deployment pipeline in background
-      executeDeploymentScanInBackground(scan._id, project, req.body || {})
+      executeDeploymentScanInBackground(scan._id, project, {
+        ...(req.body || {}),
+        userId: req.user._id,
+      })
 
       res.status(201).json(scan)
     } catch (err) {
