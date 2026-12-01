@@ -31,6 +31,13 @@ export interface Scan {
 
   ruleVersion?: string
 
+  bypassCache?: boolean
+
+  cacheStats?: {
+    hits: number
+    misses: number
+  }
+
   sourcesUnavailable?: string[]
 
   logs?: ScanLog[]

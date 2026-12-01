@@ -177,6 +177,14 @@ export const swaggerSpec = {
           overallScore: { type: "number", example: 78 },
           sourcesUnavailable: { type: "array", items: { type: "string" } },
           ruleVersion: { type: "string", example: "2026.11.1" },
+          bypassCache: { type: "boolean", example: false },
+          cacheStats: {
+            type: "object",
+            properties: {
+              hits: { type: "integer", example: 8 },
+              misses: { type: "integer", example: 4 },
+            },
+          },
           errorMessage: { type: "string" },
           logs: { type: "array", items: { $ref: "#/components/schemas/ScanLogEntry" } },
           createdAt: { type: "string", format: "date-time" },
@@ -312,6 +320,24 @@ export const swaggerSpec = {
           totalProjects: { type: "integer", example: 22 },
           totalScans: { type: "integer", example: 57 },
           highRiskCount: { type: "integer", example: 9 },
+          verdictCounts: {
+            type: "object",
+            properties: {
+              ready: { type: "integer", example: 30 },
+              review: { type: "integer", example: 18 },
+              blocked: { type: "integer", example: 9 },
+            },
+          },
+          cacheStats: {
+            type: "object",
+            properties: {
+              hits: { type: "integer", example: 120 },
+              misses: { type: "integer", example: 45 },
+              hitRate: { type: "integer", example: 73 },
+              activeEntries: { type: "integer", example: 42 },
+              totalEntries: { type: "integer", example: 45 },
+            },
+          },
         },
       },
     },
@@ -555,6 +581,7 @@ export const swaggerSpec = {
                   workspaceId: { type: "string" },
                   packageJson: { type: "object", additionalProperties: true },
                   packageLockJson: { type: "object", additionalProperties: true },
+                  bypassCache: { type: "boolean", default: false },
                 },
               },
             },
@@ -634,6 +661,7 @@ export const swaggerSpec = {
                   repositoryUrl: { type: "string", example: "https://github.com/acme/checkout-api" },
                   packageJson: { type: "object", additionalProperties: true },
                   packageLockJson: { type: "object", additionalProperties: true },
+                  bypassCache: { type: "boolean", default: false },
                 },
               },
             },
@@ -670,6 +698,7 @@ export const swaggerSpec = {
                   repositoryUrl: { type: "string" },
                   packageJson: { type: "object", additionalProperties: true },
                   packageLockJson: { type: "object", additionalProperties: true },
+                  bypassCache: { type: "boolean", default: false },
                 },
               },
             },
@@ -859,6 +888,72 @@ export const swaggerSpec = {
             content: {
               "application/json": {
                 schema: { type: "array", items: { $ref: "#/components/schemas/User" } },
+              },
+            },
+          },
+          401: { description: "Unauthorized" },
+          403: { description: "Forbidden. Admin privileges required." },
+        },
+      },
+    },
+    "/api/admin/users/{userId}/role": {
+      patch: {
+        tags: ["Admin"],
+        summary: "Update a user's platform role",
+        description: "Super Admin only (`role === \"admin\"`). Allows promoting or demoting between `user` and `admin`.",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            name: "userId",
+            in: "path",
+            required: true,
+            schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["role"],
+                properties: {
+                  role: { type: "string", enum: ["user", "admin"] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Updated user",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/User" } } },
+          },
+          400: { description: "Invalid userId, invalid role, or self-demotion" },
+          401: { description: "Unauthorized" },
+          403: { description: "Forbidden. Admin privileges required." },
+          404: { description: "User not found" },
+        },
+      },
+    },
+    "/api/admin/cache": {
+      delete: {
+        tags: ["Admin"],
+        summary: "Clear all PackageCache entries",
+        description: "Super Admin only. Purges cached npm/deps.dev enrichment records.",
+        security: [{ cookieAuth: [] }],
+        responses: {
+          200: {
+            description: "Cache purged",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    message: { type: "string", example: "Package cache cleared" },
+                    deletedCount: { type: "integer", example: 24 },
+                  },
+                },
               },
             },
           },

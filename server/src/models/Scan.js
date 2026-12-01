@@ -51,6 +51,13 @@ const scanSchema = new Schema(
 
     ruleVersion: { type: String },
 
+    bypassCache: { type: Boolean, default: false },
+
+    cacheStats: {
+      hits: { type: Number, default: 0, min: 0 },
+      misses: { type: Number, default: 0, min: 0 },
+    },
+
     logs: [
       {
         timestamp: { type: Date, default: Date.now },

@@ -5,6 +5,14 @@ export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
   "http://localhost:5000/api"
 
+export const RATE_LIMIT_EVENT = "driftlogg:rate-limit"
+
+export interface RateLimitEventDetail {
+  status: number
+  message: string
+  retryAfter?: string
+}
+
 export interface ApiErrorResponse {
   message?: string
 
@@ -43,6 +51,22 @@ apiClient.interceptors.response.use(
       message = error.response.data.error
     } else if (error.message) {
       message = error.message
+    }
+
+    if (error.response?.status === 429 && typeof window !== "undefined") {
+      const retryAfterHeader = error.response.headers?.["retry-after"]
+      window.dispatchEvent(
+        new CustomEvent<RateLimitEventDetail>(RATE_LIMIT_EVENT, {
+          detail: {
+            status: 429,
+            message,
+            retryAfter:
+              typeof retryAfterHeader === "string"
+                ? retryAfterHeader
+                : undefined,
+          },
+        }),
+      )
     }
 
     const normalizedError = new Error(message)

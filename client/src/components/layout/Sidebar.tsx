@@ -1,12 +1,13 @@
 import { Icon } from "../common"
 import { API_BASE_URL } from "../../services/apiClient"
-import type { Page } from "../../types"
+import type { Page, User } from "../../types"
 
 const SWAGGER_DOCS_URL = `${API_BASE_URL.replace(/\/api\/?$/, "")}/api-docs`
 
 interface SidebarProps {
   page: Page
   menuOpen: boolean
+  currentUser?: User | null
   projectCount?: number
   isAdmin?: boolean
   monthlyScansUsed?: number
@@ -18,8 +19,9 @@ interface SidebarProps {
 export function Sidebar({
   page,
   menuOpen,
+  currentUser,
   projectCount = 0,
-  isAdmin = true,
+  isAdmin = false,
   monthlyScansUsed = 0,
   monthlyScanLimit = 25,
   daysUntilReset = 30,
@@ -29,10 +31,61 @@ export function Sidebar({
     100,
     Math.round((monthlyScansUsed / (monthlyScanLimit || 1)) * 100),
   )
+  const roleLabel = currentUser?.role === "admin" ? "ADMIN" : "USER"
+  const showAdminGovernance = Boolean(
+    currentUser ? currentUser.role === "admin" : isAdmin,
+  )
 
   return (
     <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
       <nav>
+        {currentUser && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+              padding: "8px 10px",
+              marginBottom: "8px",
+              borderRadius: "6px",
+              border: "1px solid var(--line)",
+              background: "var(--surface-1)",
+              fontSize: "11px",
+            }}
+          >
+            <span
+              style={{
+                color: "var(--text-2)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+              title={currentUser.email}
+            >
+              {currentUser.name || currentUser.email}
+            </span>
+            <span
+              data-testid="sidebar-role-badge"
+              style={{
+                padding: "2px 6px",
+                borderRadius: "4px",
+                fontSize: "10px",
+                fontWeight: 700,
+                fontFamily: "'DM Mono', monospace",
+                letterSpacing: "0.05em",
+                background:
+                  roleLabel === "ADMIN" ? "#2d1f4d" : "rgba(56, 189, 248, 0.14)",
+                color: roleLabel === "ADMIN" ? "#c084fc" : "#7dd3fc",
+                border: `1px solid ${
+                  roleLabel === "ADMIN" ? "#6b21a8" : "#0284c7"
+                }`,
+              }}
+            >
+              {roleLabel}
+            </span>
+          </div>
+        )}
         <button
           className={page === "dashboard" ? "active" : ""}
           onClick={() => onNavigate("dashboard")}
@@ -54,13 +107,13 @@ export function Sidebar({
           <Icon name="activity" />
           Activity
         </button>
-        {isAdmin && (
+        {showAdminGovernance && (
           <button
             className={page === "admin" ? "active" : ""}
             onClick={() => onNavigate("admin")}
           >
             <Icon name="shield" />
-            Admin Console
+            Admin Governance
           </button>
         )}
       </nav>

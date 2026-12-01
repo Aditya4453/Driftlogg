@@ -72,7 +72,7 @@ function assertScanOpen(scan) {
 export async function startScan(
   actor,
   projectId,
-  { sourceType, repositoryUrl, packageJson } = {},
+  { sourceType, repositoryUrl, packageJson, bypassCache = false } = {},
 ) {
   const project = await getProjectForUser(actor, projectId)
 
@@ -101,6 +101,8 @@ export async function startScan(
         sourceType: sourceType || project.sourceType,
 
         repositoryUrl: repositoryUrl || project.repositoryUrl,
+
+        bypassCache: Boolean(bypassCache),
       })
     } catch (error) {
       if (error?.code !== 11000) throw error // duplicate scanNumber from a parallel request: retry
@@ -259,6 +261,8 @@ export async function completeScan(scanId, results) {
 
   let lowRiskCount
 
+  let cacheStats
+
   if (Array.isArray(results)) {
     reportList = results
   } else if (results && typeof results === "object") {
@@ -280,6 +284,8 @@ export async function completeScan(scanId, results) {
       results.mediumRiskCount ?? results.summary?.mediumRiskCount
 
     lowRiskCount = results.lowRiskCount ?? results.summary?.lowRiskCount
+
+    cacheStats = results.cacheStats
   } else {
     throw new AppError("Scan results must be an array or results object")
   }
@@ -426,6 +432,13 @@ export async function completeScan(scanId, results) {
   if (sourcesUnavailable?.length) scan.sourcesUnavailable = sourcesUnavailable
 
   if (ruleVersion) scan.ruleVersion = ruleVersion
+
+  if (cacheStats && typeof cacheStats === "object") {
+    scan.cacheStats = {
+      hits: Math.max(0, Number(cacheStats.hits) || 0),
+      misses: Math.max(0, Number(cacheStats.misses) || 0),
+    }
+  }
 
   await scan.save()
 

@@ -10,6 +10,8 @@ import {
 
 import { createApp } from "./app.js"
 
+import { ensureDemoUsers } from "./scripts/seedDemoUsers.js"
+
 async function start() {
   try {
     getJwtSecret() // stops here in production if JWT_SECRET is missing
@@ -27,6 +29,17 @@ async function start() {
     )
 
     console.log("[db] Collections and indexes are ready")
+
+    try {
+      const seeded = await ensureDemoUsers()
+      console.log(
+        `[seed] Demo RBAC accounts verified (${seeded.map((s) => `${s.role}:${s.status}`).join(", ")})`,
+      )
+    } catch (seedError) {
+      console.warn(
+        `[seed] Demo user verification skipped: ${seedError.message}`,
+      )
+    }
   } catch (error) {
     console.error(`[db] MongoDB connection failed: ${error.message}`)
 

@@ -10,6 +10,7 @@ export const scanService = {
       repositoryUrl?: string
       packageJson?: Record<string, unknown>
       packageLockJson?: Record<string, unknown>
+      bypassCache?: boolean
     },
   ): Promise<Scan> {
     const response = await apiClient.post<Scan>(

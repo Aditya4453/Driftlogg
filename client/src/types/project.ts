@@ -7,6 +7,8 @@ export interface Project {
   description?: string
   sourceType: "package_json" | "github_repo"
   repositoryUrl?: string
+  packageJson?: Record<string, unknown>
+  packageLockJson?: Record<string, unknown>
   status: ProjectStatus
   createdAt: string
   updatedAt: string

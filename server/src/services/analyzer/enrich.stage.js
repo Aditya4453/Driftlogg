@@ -48,12 +48,21 @@ function calculateLibyears(timeMap, resolvedVersion, latestVersion) {
  * OpenSSF Scorecard metrics from deps.dev, and modern module replacements from e18e.
  * Backed by a MongoDB PackageCache with 6-hour TTL and bounded by p-limit(10).
  */
-export async function enrichDependencies(dependencies, logger = null) {
+export async function enrichDependencies(
+  dependencies,
+  logger = null,
+  options = {},
+) {
   const sourcesUnavailable = new Set()
   const enrichMap = new Map()
+  const bypassCache = Boolean(options?.bypassCache)
 
   if (!Array.isArray(dependencies) || dependencies.length === 0) {
-    return { enrichMap, sourcesUnavailable: [] }
+    return {
+      enrichMap,
+      sourcesUnavailable: [],
+      cacheStats: { hits: 0, misses: 0 },
+    }
   }
 
   const limit = pLimit(10)
@@ -66,16 +75,18 @@ export async function enrichDependencies(dependencies, logger = null) {
       const versionKey = dep.resolvedVersion || dep.declaredVersion || "latest"
       const cacheKey = `npm:${dep.name}@${versionKey}`
 
-      // 1. Check PackageCache
-      try {
-        const cached = await PackageCache.findOne({ cacheKey })
-        if (cached && cached.data && cached.expiresAt > new Date()) {
-          enrichMap.set(dep.name, cached.data)
-          cacheHits += 1
-          return
+      // 1. Check PackageCache unless bypassCache is explicitly requested
+      if (!bypassCache) {
+        try {
+          const cached = await PackageCache.findOne({ cacheKey })
+          if (cached && cached.data && cached.expiresAt > new Date()) {
+            enrichMap.set(dep.name, cached.data)
+            cacheHits += 1
+            return
+          }
+        } catch {
+          // Cache read failure shouldn't fail analysis
         }
-      } catch {
-        // Cache read failure shouldn't fail analysis
       }
 
       cacheMisses += 1
@@ -241,6 +252,7 @@ export async function enrichDependencies(dependencies, logger = null) {
 
   logger?.info("enrich", "Ecosystem enrichment stage completed", {
     totalDependencies: dependencies.length,
+    bypassCache,
     cacheHits,
     cacheMisses,
     e18eReplacementsMatched: e18eMatches,
@@ -260,5 +272,6 @@ export async function enrichDependencies(dependencies, logger = null) {
   return {
     enrichMap,
     sourcesUnavailable: Array.from(sourcesUnavailable),
+    cacheStats: { hits: cacheHits, misses: cacheMisses },
   }
 }
