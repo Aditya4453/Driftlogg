@@ -418,7 +418,7 @@ Interactive documentation is served at `/api-docs` ([Live Swagger UI](https://dr
 
 - **Aditya** ([@Aditya4453](https://github.com/Aditya4453)) — Full-stack architecture, 4-stage dependency risk analyzer (OSV, CISA KEV, FIRST EPSS, e18e), 5-stage AST Deployment Readiness Predictor & Inspected Files reporting, Project CRUD + Search/Filter/Pagination, Universal GitHub ingestion, and Render + Vercel production hardening.
 - **Samriddhi** ([@justsamridhi](https://github.com/justsamridhi)) — Two-role RBAC governance, Admin Console (`/admin`), idempotent demo user seeding, PackageCache telemetry & Force Fresh Scan controls, and global HTTP 429 rate-limit interception.
-- **Ritik** — Project UI workflows, Mongoose database layer & connection hardening, security middleware verification, and end-to-end QA testing.
+- **Dhriti** ([@dhriti-gupta-06](https://github.com/dhriti-gupta-06)) — Project UI workflows, Mongoose database layer & connection hardening, security middleware verification, and end-to-end QA testing.
 
 ---
 
