@@ -621,4 +621,46 @@ describe("Phase 2: Analyzer Ingest & Security Stages", () => {
       assert.equal(vulnMap.size, 0)
     })
   })
+
+  describe("Stage 1: Unsupported Ecosystems (Coming Soon)", () => {
+    it("returns structured Coming Soon status for Python, Go, Java, and Rust GitHub repos", async () => {
+      const ecosystems = [
+        { file: "requirements.txt", ecosystem: "Python" },
+        { file: "go.mod", ecosystem: "Go" },
+        { file: "pom.xml", ecosystem: "Java" },
+        { file: "Cargo.toml", ecosystem: "Rust" },
+      ]
+
+      for (const item of ecosystems) {
+        globalThis.fetch = async (url) => {
+          const u = String(url)
+          if (u.includes("/contents/package.json")) {
+            return { ok: false, status: 404, statusText: "Not Found" }
+          }
+          if (u.includes("/git/trees/HEAD?recursive=1")) {
+            return {
+              ok: true,
+              status: 200,
+              text: async () =>
+                JSON.stringify({
+                  tree: [{ path: item.file, type: "blob" }],
+                }),
+            }
+          }
+          return { ok: false, status: 404, statusText: "Not Found" }
+        }
+
+        const result = await ingestManifest({
+          sourceType: "github",
+          repositoryUrl: `https://github.com/owner/${item.ecosystem.toLowerCase()}-repo`,
+        })
+
+        assert.equal(result.status, "coming_soon")
+        assert.equal(result.label, "Coming Soon")
+        assert.equal(result.supported, false)
+        assert.equal(result.ecosystem, item.ecosystem)
+        assert.equal(result.manifest, item.file)
+      }
+    })
+  })
 })

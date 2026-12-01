@@ -67,6 +67,10 @@ const projectSchema = new Schema(
 
 // UI helper fields expected by the React Project type.
 
+projectSchema.virtual("repoUrl").get(function repoUrl() {
+  return this.repositoryUrl || ""
+})
+
 projectSchema.virtual("source").get(function source() {
   return this.sourceType === "github_repo" ? "GitHub" : "package.json"
 })

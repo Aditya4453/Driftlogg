@@ -43,6 +43,34 @@ export interface DeploymentLog {
   meta?: unknown
 }
 
+export interface Phase1File {
+  path: string
+  category: "manifest" | "env" | "platform" | "entrypoint"
+  status: "scanned" | "missing"
+  rulesChecked: string[]
+}
+
+export interface Phase2Summary {
+  totalSourceFilesScanned: number
+  filesWithIssues: string[]
+  scannedExtensions: string[]
+  scannedFileList: string[]
+}
+
+export interface InspectedFilesSummary {
+  phase1Files: Phase1File[]
+  phase2Summary: Phase2Summary
+}
+
+export interface UnsupportedEcosystemStatus {
+  status: "coming_soon"
+  label: string
+  supported: false
+  ecosystem: string
+  manifest: string
+  message: string
+}
+
 export interface DeploymentScan {
   _id: string
   projectId: string
@@ -57,6 +85,8 @@ export interface DeploymentScan {
   coverage?: number
   findings: DeploymentFinding[]
   fixPlan?: DeploymentFixPlan | null
+  inspectedFiles?: InspectedFilesSummary | null
+  unsupportedEcosystem?: UnsupportedEcosystemStatus | null
   logs: DeploymentLog[]
   errorMessage?: string | null
   startedAt?: string | null

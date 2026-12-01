@@ -31,6 +31,20 @@ export const projectService = {
   async deleteProject(id: string): Promise<void> {
     await apiClient.delete(`/projects/${id}`)
   },
+
+  async updateProject(
+    id: string,
+    updates: Partial<{
+      name: string
+      description: string
+      repositoryUrl: string
+      repoUrl: string
+      sourceType: string
+    }>,
+  ): Promise<Project> {
+    const response = await apiClient.patch<Project>(`/projects/${id}`, updates)
+    return response.data
+  },
 }
 
 export default projectService

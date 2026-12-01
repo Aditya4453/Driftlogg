@@ -1,6 +1,7 @@
 import semver from "semver"
 import { validateGitHubRepoUrl } from "../../middleware/security.js"
 import { AppError } from "../../utils/errors.js"
+import { detectUnsupportedEcosystem } from "../../utils/ecosystem.js"
 
 const MAX_TRANSITIVE_PACKAGES = 250
 
@@ -564,6 +565,17 @@ export async function ingestManifest(
           .map((item) => item.path)
 
         if (packagePaths.length === 0) {
+          const unsupported = detectUnsupportedEcosystem(tree)
+          if (unsupported) {
+            logger?.warn("ingest", unsupported.message, unsupported)
+            return {
+              projectName: repo,
+              hasLockfile: false,
+              enginesNode: null,
+              dependencies: [],
+              ...unsupported,
+            }
+          }
           throw new AppError("No package.json found in this repository", 400)
         }
 

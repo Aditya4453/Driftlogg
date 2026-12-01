@@ -177,4 +177,72 @@ describe("Deployment Pipeline Routes & Background Runner", () => {
       .set("Cookie", bobCookie)
       .expect(403)
   })
+
+  it("returns 400 SOURCE_CODE_REQUIRED when repoUrl is missing, and supports PATCH + cascade DELETE", async () => {
+    const regRes = await request(app)
+      .post("/api/auth/register")
+      .send(alice)
+      .expect(201)
+    const cookie = tokenCookie(regRes)
+
+    const projRes = await request(app)
+      .post("/api/projects")
+      .set("Cookie", cookie)
+      .send({
+        name: "Manual Package App",
+        sourceType: "package_json",
+        packageJson: { name: "manual-app", version: "1.0.0" },
+      })
+      .expect(201)
+
+    const projectId = projRes.body._id
+
+    // Triggering deployment scan without repoUrl returns 400 SOURCE_CODE_REQUIRED
+    const errRes = await request(app)
+      .post(`/api/projects/${projectId}/deployment-scan`)
+      .set("Cookie", cookie)
+      .send({ target: "auto" })
+      .expect(400)
+
+    assert.equal(errRes.body.code, "SOURCE_CODE_REQUIRED")
+    assert.match(
+      errRes.body.message,
+      /Connect a GitHub repository URL to run Deployment Readiness analysis/i,
+    )
+
+    // Link repository and rename via PATCH /api/projects/:projectId
+    const patchRes = await request(app)
+      .patch(`/api/projects/${projectId}`)
+      .set("Cookie", cookie)
+      .send({
+        name: "Renamed Linked App",
+        repositoryUrl: "https://github.com/alice/manual-app",
+      })
+      .expect(200)
+
+    assert.equal(patchRes.body.name, "Renamed Linked App")
+    assert.equal(
+      patchRes.body.repositoryUrl,
+      "https://github.com/alice/manual-app",
+    )
+    assert.equal(patchRes.body.sourceType, "github_repo")
+
+    // Seed a DeploymentScan doc to verify cascade DELETE cleans it up
+    await DeploymentScan.create({
+      projectId,
+      triggeredBy: regRes.body._id,
+      status: "completed",
+      target: "render",
+    })
+
+    await request(app)
+      .delete(`/api/projects/${projectId}`)
+      .set("Cookie", cookie)
+      .expect(200)
+
+    const remainingDeployScans = await DeploymentScan.countDocuments({
+      projectId,
+    })
+    assert.equal(remainingDeployScans, 0)
+  })
 })

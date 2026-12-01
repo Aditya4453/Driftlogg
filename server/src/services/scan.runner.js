@@ -72,6 +72,17 @@ export function executeScanInBackground(
 
       if (mongoose.connection.readyState !== 1) return
 
+      if (analysis?.status === "coming_soon") {
+        logger.warn("runner", analysis.message, {
+          status: analysis.status,
+          label: analysis.label,
+          ecosystem: analysis.ecosystem,
+          manifest: analysis.manifest,
+        })
+        await failScan(scanId, analysis.message)
+        return
+      }
+
       const totalDependencies = analysis.dependencies?.length || 0
       const directCount =
         analysis.dependencies?.filter((d) => d.isDirect !== false).length || 0

@@ -2,32 +2,50 @@
 
 > **Software Supply Chain Dependency Risk Intelligence & Deployment Preflight Dashboard**
 
-DriftLogg is an engineering preflight intelligence platform that inspects software manifests and configurations to identify dependency drift, security vulnerabilities, unmaintained packages, and deployment misconfigurations before code reaches production.
+DriftLogg is an engineering preflight intelligence platform that inspects software manifests and full repository source trees to identify dependency drift, security vulnerabilities, unmaintained packages, and deployment misconfigurations before code reaches production.
+
+---
+
+## Live Deployment & Demo Access
+
+| Service | Live URL | Notes |
+| :--- | :--- | :--- |
+| **Frontend Dashboard (Vercel)** | [https://driftlogg-gold.vercel.app](https://driftlogg-gold.vercel.app) | React 19 + TypeScript + Vite SPA |
+| **Backend REST API (Render)** | [https://driftlogg-api.onrender.com](https://driftlogg-api.onrender.com) | Express 5 + Node.js API (`render.yaml` service: `driftlogg-api`) |
+| **API Health Check** | [https://driftlogg-api.onrender.com/api/health](https://driftlogg-api.onrender.com/api/health) | Live DB connectivity & readiness probe |
+| **Swagger / OpenAPI Docs** | [https://driftlogg-api.onrender.com/api-docs](https://driftlogg-api.onrender.com/api-docs) | Interactive OpenAPI 3.0.3 API Explorer |
+
+### Demo Evaluation Credentials
+
+Seeded idempotently on server startup via `server/src/scripts/seedDemoUsers.js`:
+
+| Role | Email | Password | Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Standard User** | `user@driftlogg.dev` | `User@1234` | Workspace project CRUD, 4-stage dependency scans, 5-stage deployment checks, PAT settings, `.md`/`.patch` exports |
+| **Super Admin** | `admin@driftlogg.dev` | `Admin@1234` | Full platform telemetry (`/admin`), cross-workspace user & role governance, PackageCache inspection & purge |
 
 ---
 
 ## Table of Contents
 
+- [Live Deployment & Demo Access](#live-deployment--demo-access)
 - [Problem Statement](#problem-statement)
 - [What is DriftLogg?](#what-is-driftlogg)
-- [Key Features](#key-features)
+- [Advanced Features & Engineering Justification](#advanced-features--engineering-justification)
 - [How It Works](#how-it-works)
   - [1. 4-Stage Dependency Risk Analysis](#1-4-stage-dependency-risk-analysis)
-  - [2. Deployment Preflight Check Pipeline](#2-deployment-preflight-check-pipeline)
-- [Technology Stack](#technology-stack)
+  - [2. 5-Stage Deployment Readiness Pipeline](#2-5-stage-deployment-readiness-pipeline)
 - [System Architecture](#system-architecture)
+- [Database Entity-Relationship Diagram](#database-entity-relationship-diagram)
+- [Technology Stack](#technology-stack)
 - [Project Directory Structure](#project-directory-structure)
 - [Installation & Local Setup](#installation--local-setup)
-  - [Prerequisites](#prerequisites)
-  - [Step-by-Step Installation](#step-by-step-installation)
 - [Environment Variable Configuration](#environment-variable-configuration)
-- [Running Frontend & Backend](#running-frontend--backend)
 - [Running Automated Tests](#running-automated-tests)
 - [API Overview](#api-overview)
-- [Database Overview](#database-overview)
 - [Security Considerations](#security-considerations)
 - [Current Limitations & Roadmap](#current-limitations--roadmap)
-- [Contributors](#contributors)
+- [Team Contributions](#team-contributions)
 - [License](#license)
 
 ---
@@ -36,38 +54,39 @@ DriftLogg is an engineering preflight intelligence platform that inspects softwa
 
 Modern web applications rely on dozens or hundreds of open-source third-party dependencies. While package managers make installing libraries trivial, they introduce critical blind spots:
 
-1. **Security Vulnerabilities:** Direct and transitive dependencies may contain known CVEs, malicious releases, or exploitable weaknesses.
+1. **Security Vulnerabilities:** Direct and transitive dependencies may contain known CVEs, malicious releases, or actively exploited weaknesses.
 2. **Maintenance Drift:** Critical packages become abandoned, unmaintained, or superseded by modern, lightweight alternatives without team awareness.
-3. **Deployment Surprises:** Configuration flaws (hardcoded secrets, missing environment declarations, case-sensitivity discrepancies across operating systems, or platform-specific misconfigurations) frequently slip into release branches and trigger runtime failures during production deployments.
+3. **Deployment Surprises:** Configuration flaws (hardcoded secrets, unignored `.env` files, case-sensitivity discrepancies across Windows/macOS vs. Linux containers, hardcoded `localhost` URLs, or missing health-check endpoints) frequently slip into release branches and cause runtime failures during production deploys.
 
-Engineers need an automated, deterministic preflight mechanism to evaluate package health and deployment readiness before shipping.
+Engineers need an automated, deterministic preflight mechanism to evaluate both **package supply-chain health** and **platform deployment readiness** before shipping.
 
 ---
 
 ## What is DriftLogg?
 
-DriftLogg acts as an automated quality gate between development and deployment. It evaluates project manifests (`package.json`, lockfiles) and platform configuration files to produce:
+DriftLogg acts as an automated preflight quality gate between development and production deployment:
 
-- A **Deterministic Deployment Readiness Verdict**: `READY`, `REVIEW`, or `BLOCKED`.
-- An **Aggregated Health Score (0–100)**: Calculated from explicit security and ecosystem penalty weights.
-- **Actionable Evidence Reports**: Detailed signal cards for each dependency, identifying known advisories, CISA KEV exploits, EPSS likelihood scores, and drop-in replacements.
-- **Deployment Platform Auditing**: Preflight detection for Docker, Vercel, and Render deployment targets.
+- **Deterministic Release Verdicts:** `READY`, `REVIEW`, or `BLOCKED` for dependencies; `ready`, `needs-fixes`, or `will-fail` for deployment targets.
+- **0–100 Composite Health & Deployment Scores:** Transparent penalty weights backed by explicit file, line, and advisory evidence.
+- **Actionable Fix Plans & Exports:** One-click unified Git `.patch` diffs and Markdown `.md` audit reports.
+- **Full Project Lifecycle Governance:** Create, search, filter by verdict, paginate, edit/re-link repositories (`PATCH`), and cascade-delete (`DELETE`) projects.
 
 ---
 
-## Key Features
+## Advanced Features & Engineering Justification
 
-- **Multi-Source Manifest Ingestion:** Analyzes direct and transitive dependencies from uploaded `package.json` manifests, lockfiles, or linked repository sources.
-- **Deterministic Risk Scoring:** Scores packages using transparent penalty rules rather than opaque heuristics.
-- **Real-Time Security Sweeps:** Integrates with OSV (Open Source Vulnerabilities), CISA KEV (Known Exploited Vulnerabilities), and FIRST EPSS (Exploit Prediction Scoring System).
-- **Ecosystem Optimization Recommendations:** Recommends modern, lightweight drop-in replacements for obsolete or bloated libraries (e.g., e18e cleanup mappings).
-- **Deployment Preflight Engine:** Scans repository snapshots for dangerous traps:
-  - Unignored `.env` files and exposed API keys/secrets.
-  - Case-sensitivity discrepancies in file imports (preventing Windows/macOS vs. Linux build failures).
-  - Platform-specific deployment mistakes (e.g., hardcoded localhost bindings on Render or missing Node engine specifications).
-- **Historical Scan Tracking & Analytics:** Preserves scan history per project to visualize risk trends across iterations.
-- **Role-Based Access Control:** Workspace isolation with role levels (`user`, `developer`, `team_admin`, `super_admin`).
-- **Interactive Preflight Dashboard:** Responsive React 19 interface with dependency search, risk-tier filtering, donut charts, and slide-out evidence drawers.
+Beyond standard MERN CRUD operations, DriftLogg incorporates specialized engineering pipelines chosen to solve real-world software supply-chain and DevOps failure modes:
+
+1. **4-Stage Deterministic Dependency Risk Pipeline (`server/src/services/analyzer/`)**
+   - *Why it exists:* Simple `npm audit` output mixes severity levels without context on active exploitation or maintenance abandonment. DriftLogg cross-references **OSV** advisories with **CISA KEV** (actively exploited vulnerabilities in the wild), **FIRST EPSS** (exploitation probability), npm registry release cadence, and **e18e** lightweight package replacements into a single reproducible 0–100 score.
+2. **5-Stage Static AST Deployment Readiness Predictor (`server/src/deploy/`)**
+   - *Why it exists:* Passing local tests on Windows/macOS does not guarantee successful deployment on Render, Vercel, or Docker. Using an immutable `RepoSnapshot` and **Babel AST parsing**, DriftLogg catches Linux case-sensitivity import mismatches, hardcoded `localhost` origins or fixed ports (`app.listen(3000)` instead of `process.env.PORT`), CORS wildcard-with-credentials traps, unignored `.env` secrets, and missing `render.yaml` health-check routes—and outputs an **Inspected Files & Coverage (Phase 1 & Phase 2)** audit breakdown alongside unified `.patch` diffs.
+3. **MongoDB PackageCache + Cache-Bypass Telemetry & Global 429 Handling**
+   - *Why it exists:* External advisory and npm registry lookups can hit rate limits and add latency during repeated scans. Caching enriched package metadata in `PackageCache` slashes re-scan latency while offering a **Force Fresh Scan (Bypass Cache)** control and surfacing cache hit/miss counts plus an HTTP `429` rate-limit alert banner in the UI.
+4. **AES-256-GCM Encrypted Personal GitHub PAT Vault & SSRF-Safe Ingestion**
+   - *Why it exists:* Unauthenticated GitHub API requests are capped at 60/hour. Storing optional user GitHub tokens encrypted with AES-256-GCM (`server/src/utils/crypto.js`) unlocks 5,000 req/hr per engineer without exposing plaintext tokens, while strict URL parsing (`validateGitHubRepoUrl`) prevents SSRF and path-traversal attacks across root repos, monorepos, `/tree/...`, and `/blob/...` links.
+5. **Two-Role RBAC & Multi-Tenant Workspace Isolation**
+   - *Why it exists:* Separates project engineers (`user`) from platform operators (`admin`) with workspace membership enforcement, Admin Governance telemetry (`/admin`), and interactive OpenAPI 3.0.3 documentation (`/api-docs`).
 
 ---
 
@@ -75,43 +94,166 @@ DriftLogg acts as an automated quality gate between development and deployment. 
 
 ### 1. 4-Stage Dependency Risk Analysis
 
-When a scan is triggered, the backend executes a 4-stage deterministic analysis pipeline:
-
 ```
-[ Manifest Upload / Ingestion ]
-               │
-               ▼
+[ GitHub Repo / Uploaded package.json (+ lockfile) ]
+                         │
+                         ▼
    Stage 1: INGEST STAGE
-   - Parse package.json and lockfile dependencies
-   - Distinguish direct vs. transitive dependencies
-   - Normalize package names and semantic version ranges
-               │
-               ▼
+   - Universal GitHub discovery (root, monorepo subfolders, /tree/, /blob/)
+   - Lockfile-first exact resolution (package-lock.json v1/v2/v3) + semver fallback
+   - Structured "Coming Soon" detection for Python, Go, Java, and Rust repos
+                         │
+                         ▼
    Stage 2: SECURITY SWEEP
-   - Batch-query OSV API for known CVE/GHSA advisories
-   - Cross-reference with CISA Known Exploited Vulnerabilities (KEV)
-   - Retrieve FIRST EPSS probability scores
-               │
-               ▼
+   - Batch-query OSV API for CVEs & GHSA advisories
+   - Cross-reference CISA Known Exploited Vulnerabilities (KEV)
+   - Query FIRST EPSS exploitation probability scores
+                         │
+                         ▼
    Stage 3: ECOSYSTEM ENRICHMENT
-   - Evaluate package maintenance and release recency
-   - Match known bloated/deprecated packages to lightweight alternatives (e18e)
-   - Cache package metadata for rapid re-scans
-               │
-               ▼
+   - Fetch npm registry metadata & release recency (cached via PackageCache)
+   - Match deprecated/bloated libraries against e18e drop-in replacements
+                         │
+                         ▼
    Stage 4: SCORING & VERDICT ENGINE
-   - Deduct penalty points based on severity (Critical CVE, Exploit in wild, Deprecated)
-   - Calculate 0–100 composite health score
+   - Apply deterministic security & maintenance weights (0–100 score)
    - Assign final Verdict: READY, REVIEW, or BLOCKED
 ```
 
-### 2. Deployment Preflight Check Pipeline
+### 2. 5-Stage Deployment Readiness Pipeline
 
-The deployment preflight analyzer evaluates configuration integrity across three verification stages:
+1. **Stage 1 — Ingest & Snapshot (`deploy.ingest.stage.js`):** Pins Git commit SHA, builds an immutable case-preserved `RepoSnapshot`, discovers multi-service monorepo folders, and identifies unsupported non-Node ecosystems (`Coming Soon`).
+2. **Stage 2 — Config & Secrets (`deploy.config.stage.js`):** Detects committed `.env` files, client-prefixed secret leaks (`VITE_*` secrets), `.env.example` variable drift, and missing `engines.node`.
+3. **Stage 3 — Code Traps AST (`deploy.code.stage.js`):** Runs `@babel/parser` AST traversal with guarded type checks (`typeof val === 'string'`) for case-mismatched relative imports, hardcoded ports/hosts, CORS wildcard+credentials, and ephemeral filesystem writes.
+4. **Stage 4 — Boot & Health (`deploy.boot.stage.js`):** Validates entrypoints, `render.yaml` `healthCheckPath` route registration, ORM migration hooks, and Postgres SSL usage.
+5. **Stage 5 — Gated Scoring & Inspected Files Report (`deploy.scoring.stage.js` & `deploy.report.stage.js`):** Applies hard blocker score caps (`<= 40` / `will-fail`), prepares unified `.patch` diffs, and outputs the structured `inspectedFiles` Phase 1 & Phase 2 coverage manifest.
 
-1. **Ingest & Snapshot Stage:** Validates complete file trees, manifest presence, and lockfile synchronization.
-2. **Config & Secret Stage:** Scans for unignored `.env` files, client-prefixed secrets (e.g., `VITE_SECRET`), and missing runtime engine specifications.
-3. **Code Trap & Platform Stage:** Evaluates target-specific hosting requirements for Docker, Render, and Vercel (e.g., port binding, host parameters, case-sensitivity in relative imports).
+---
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    subgraph Client ["Frontend Client on Vercel (React 19 + TypeScript + Vite)"]
+        UI["UI Layer (Projects Directory, Detail View, Scan Workbench, Admin Console)"]
+        ApiClient["Axios Service Client (withCredentials: true, 429 Event Bus)"]
+        UI --> ApiClient
+    end
+
+    subgraph Server ["Backend API Server on Render (Node.js + Express 5 + Helmet + CORS)"]
+        API["Express Routing & Middleware (JWT Cookie Auth, RBAC, Rate Limit, Swagger)"]
+        DepPipeline["4-Stage Dependency Risk Analyzer (Ingest, Security, Enrich, Score)"]
+        DeployPipeline["5-Stage Deployment Predictor (Snapshot, Config, AST Code, Boot, Report)"]
+        API --> DepPipeline
+        API --> DeployPipeline
+    end
+
+    subgraph DataLayer ["Persistence & External Intelligence"]
+        MongoDB[("MongoDB Atlas (driftlogg)")]
+        ExternalAPIs["External Feeds (GitHub REST/Trees, OSV, CISA KEV, EPSS, npm)"]
+        Server <--> MongoDB
+        DepPipeline <--> ExternalAPIs
+        DeployPipeline <--> ExternalAPIs
+    end
+
+    ApiClient <== "HTTPS REST API / httpOnly SameSite=None JWT Cookie" ==> API
+```
+
+---
+
+## Database Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    USER ||--o{ WORKSPACE : owns
+    USER ||--o{ MEMBERSHIP : holds
+    WORKSPACE ||--o{ MEMBERSHIP : has
+    WORKSPACE ||--o{ PROJECT : contains
+    USER ||--o{ PROJECT : creates
+    PROJECT ||--o{ SCAN : "dependency scans"
+    PROJECT ||--o{ DEPLOYMENT_SCAN : "deployment scans"
+    SCAN ||--o{ DEPENDENCY : extracts
+    SCAN ||--o{ RISK_REPORT : generates
+    DEPENDENCY ||--o{ RISK_REPORT : "evaluated in"
+
+    USER {
+        ObjectId _id PK
+        string name
+        string email UK
+        string passwordHash
+        string role "user | admin"
+        string encryptedGithubToken
+        string timezone
+    }
+
+    WORKSPACE {
+        ObjectId _id PK
+        string name
+        string slug UK
+        ObjectId owner FK
+        boolean isPersonal
+    }
+
+    PROJECT {
+        ObjectId _id PK
+        ObjectId workspace FK
+        ObjectId user FK
+        string name
+        string sourceType "github_repo | package_json"
+        string repositoryUrl
+        object summary
+        boolean isArchived
+    }
+
+    SCAN {
+        ObjectId _id PK
+        ObjectId project FK
+        number scanNumber
+        string status "queued | processing | completed | failed"
+        string verdict "ready | review | blocked"
+        number overallScore
+        object cacheStats
+        array logs
+    }
+
+    DEPENDENCY {
+        ObjectId _id PK
+        ObjectId scan FK
+        ObjectId project FK
+        string name
+        string version
+        boolean isDirect
+    }
+
+    RISK_REPORT {
+        ObjectId _id PK
+        ObjectId scan FK
+        ObjectId dependency FK
+        string packageName
+        string riskLevel "low | medium | high"
+        number riskScore
+        array reasons
+    }
+
+    DEPLOYMENT_SCAN {
+        ObjectId _id PK
+        ObjectId projectId FK
+        string target "auto | render | vercel | docker"
+        string status "queued | processing | completed | failed"
+        string verdict "ready | needs-fixes | will-fail"
+        number score
+        object inspectedFiles
+        object unsupportedEcosystem
+        array findings
+    }
+
+    PACKAGE_CACHE {
+        ObjectId _id PK
+        string packageName UK
+        object metadata
+        date expiresAt
+    }
+```
 
 ---
 
@@ -120,41 +262,10 @@ The deployment preflight analyzer evaluates configuration integrity across three
 | Layer | Technologies |
 | :--- | :--- |
 | **Frontend** | React 19, TypeScript 5.7, Vite 8, Tailwind CSS v4, Axios |
-| **Backend** | Node.js (>=20.19.0 / v24), Express 5, Mongoose 9, dotenv |
-| **Database** | MongoDB Atlas (Mongoose ODM) |
-| **Security & Auth** | HTTP-only Cookie JWT, bcryptjs, Express Rate Limit, CORS with credentials |
-| **Testing** | Node.js Test Runner (`node --test`), Supertest, MongoDB Memory Server |
-| **Build & Tooling** | oxfmt, TypeScript strict mode, Vite client plugins |
-
----
-
-## System Architecture
-
-```mermaid
-flowchart TD
-    subgraph Client ["Frontend Client (React 19 + TypeScript + Vite)"]
-        UI["UI Layer (Dashboard, Workbench, Evidence Drawer)"]
-        ApiClient["Axios Service Client (withCredentials: true)"]
-        UI --> ApiClient
-    end
-
-    subgraph Server ["Backend API Server (Node.js + Express 5)"]
-        API["Express Routing & Middleware (Auth, CORS, Rate Limit)"]
-        Analyzer["4-Stage Dependency Analyzer (Ingest, Security, Enrich, Score)"]
-        DeployEngine["Deployment Preflight Engine (Docker, Render, Vercel Rules)"]
-        API --> Analyzer
-        API --> DeployEngine
-    end
-
-    subgraph DataLayer ["Data & External Services"]
-        MongoDB[("MongoDB Atlas (driftlogg)")]
-        ExternalAPIs["Security Feeds (OSV, CISA KEV, EPSS)"]
-        Server <--> MongoDB
-        Analyzer <--> ExternalAPIs
-    end
-
-    ApiClient <== "REST API / HTTP-only JWT Cookie" ==> API
-```
+| **Backend** | Node.js (>=20.19.0), Express 5, Mongoose 9, `@babel/parser`, `semver`, `p-limit` |
+| **Database** | MongoDB Atlas (Mongoose ODM with automated index management) |
+| **Security & Auth** | HTTP-only `SameSite` JWT Cookies, `bcryptjs`, `helmet`, `express-rate-limit`, AES-256-GCM token encryption |
+| **API Docs & Testing** | Swagger UI (`swagger-ui-express`), Node.js Test Runner (`node --test`), Supertest, MongoDB Memory Server |
 
 ---
 
@@ -163,53 +274,41 @@ flowchart TD
 ```
 driftlogg/
 ├── client/                             # React 19 + TypeScript + Vite Frontend
-│   ├── public/                         # Static frontend assets & favicon
-│   ├── src/                            # Application components, features, services
-│   │   ├── components/                 # Reusable UI primitives, AppShell, and overlays
+│   ├── public/                         # Static assets & favicon
+│   ├── src/
+│   │   ├── components/
 │   │   │   ├── common/                 # DonutChart, Icon, Logo, RiskBadge
 │   │   │   ├── layout/                 # AppShell, Topbar, Sidebar
-│   │   │   └── overlays/               # EvidenceDrawer, ScanModal
-│   │   ├── data/                       # Mock fallback events & packages
-│   │   ├── features/                   # Route views (activity, admin, dashboard, projects, etc.)
-│   │   ├── services/                   # Typed API client services (auth, project, scan, deploy)
-│   │   ├── types/                      # Domain TypeScript interfaces and types
-│   │   ├── App.tsx                     # Root router & application state orchestrator
-│   │   ├── index.css                   # Tailwind CSS v4 styling & dark theme tokens
-│   │   └── main.tsx                    # Application DOM mount
-│   ├── .env.example                    # Frontend environment template (VITE_API_URL)
-│   ├── index.html                      # Vite HTML shell
-│   ├── package.json                    # Frontend dependencies & scripts
-│   ├── tsconfig.json                   # TypeScript compiler configuration
-│   ├── vercel.json                     # Vercel SPA client rewrite routing
-│   └── vite.config.ts                  # Vite build configuration & plugins
+│   │   │   └── overlays/               # EvidenceDrawer, ScanModal, ProjectCrudModals
+│   │   ├── features/                   # Route views (projects, dashboard, scan, admin, settings, profile)
+│   │   ├── services/                   # Typed API clients (apiClient, auth, project, scan, deployment, admin)
+│   │   ├── types/                      # Domain TypeScript interfaces
+│   │   ├── utils/                      # Markdown & Git patch exporters
+│   │   ├── App.tsx                     # Root state orchestrator & route switcher
+│   │   └── main.tsx                    # React DOM entrypoint
+│   ├── .env.example                    # Frontend env template (VITE_API_URL)
+│   ├── vercel.json                     # Vercel SPA rewrite rules
+│   └── vite.config.ts
 ├── server/                             # Express 5 Backend
-│   ├── scripts/                        # Database verification & demonstration scripts
-│   │   ├── db-check.js                 # Read-only Atlas connectivity & collection check
-│   │   └── db-demo.js                  # Demo data utilities
+│   ├── scripts/                        # db-check.js, db-demo.js
 │   ├── src/
-│   │   ├── config/                     # Environment configuration & MongoDB connector
-│   │   │   ├── db.js                   # Mongoose connection & index manager
-│   │   │   └── env.js                  # Environment variable loader & JWT secret guard
-│   │   ├── controllers/                # Request handlers (auth, etc.)
-│   │   ├── deploy/                     # Deployment preflight analysis & rule sets
-│   │   ├── middleware/                 # Auth guards, database check, security limiters
-│   │   ├── models/                     # Mongoose schemas (User, Project, Scan, RiskReport, etc.)
-│   │   ├── routes/                     # Express REST routes (health, auth, projects, scans, admin)
-│   │   ├── services/                   # Business logic & 4-stage analyzer engine
-│   │   ├── utils/                      # Token signers & error formatters
-│   │   ├── app.js                      # Express application factory & middleware setup
-│   │   └── server.js                   # Server entrypoint with graceful shutdown
-│   ├── tests/                          # 46 automated test suites (112 unit/integration tests)
-│   ├── .env.example                    # Sample backend environment template (no credentials)
-│   └── package.json                    # Backend dependencies & test scripts
-├── docs/                               # Architectural & developer specifications
-│   ├── ARCHITECTURE_BLUEPRINT.md       # Component hierarchies & data flow
-│   ├── TECHNICAL_DOCUMENTATION.md      # API contracts & schema references
-│   └── README.md                       # Documentation index
-├── .gitignore                          # Protected exclusions (.env, node_modules, dist)
-├── package.json                        # Monorepo orchestration scripts
-├── render.yaml                         # Render Web Service blueprint for backend API
-└── README.md                           # Project documentation (this file)
+│   │   ├── config/                     # db.js, env.js, swagger.js
+│   │   ├── controllers/                # auth.controller.js, deployment.controller.js
+│   │   ├── deploy/                     # 5-stage deployment predictor & platform rules
+│   │   ├── middleware/                 # auth.js, database.js, security.js
+│   │   ├── models/                     # Mongoose schemas (9 models)
+│   │   ├── routes/                     # REST routes (health, auth, projects, scans, deployment, admin)
+│   │   ├── scripts/                    # seedDemoUsers.js
+│   │   ├── services/                   # Business logic & 4-stage analyzer
+│   │   ├── utils/                      # crypto.js, ecosystem.js, errors.js, token.js
+│   │   ├── app.js                      # Express factory (CORS -> Helmet -> Routes)
+│   │   └── server.js                   # Server entrypoint & graceful shutdown
+│   ├── tests/                          # Automated unit & integration test suites
+│   └── .env.example                    # Backend env template
+├── docs/                               # Architecture, Swagger, and technical docs
+├── render.yaml                         # Render web service deployment blueprint
+├── package.json                        # Root monorepo scripts
+└── README.md
 ```
 
 ---
@@ -217,231 +316,112 @@ driftlogg/
 ## Installation & Local Setup
 
 ### Prerequisites
+- **Node.js:** `>=20.19.0`
+- **npm:** `>=10.0.0`
+- **MongoDB:** [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) cluster or local MongoDB `^7.0+`
 
-- **Node.js:** `>=20.19.0` (Verified on Node `v24.19.0`)
-- **npm:** `>=10.0.0` (Verified on npm `11.17.0`)
-- **Git:** `>=2.40.0`
-- **MongoDB:** A free [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) cluster (or local MongoDB `^7.0+`)
-
-### Step-by-Step Installation
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/Aditya4453/Driftlogg.git
-   cd Driftlogg
-   ```
-
-2. **Install client and server dependencies:**
-   ```bash
-   # Install client dependencies
-   npm --prefix client install
-
-   # Install server dependencies
-   npm --prefix server install
-   ```
-
----
-
-## Environment Variable Configuration
-
-### 1. Backend (`server/.env`)
-The backend loads configuration from `server/.env`. This file is ignored by Git to prevent exposing credentials.
-
-Copy the example configuration:
+### Installation
 ```bash
-# On Windows (PowerShell):
-Copy-Item server/.env.example server/.env
+git clone https://github.com/Aditya4453/Driftlogg.git
+cd Driftlogg
 
-# On Linux / macOS:
+# Install frontend & backend dependencies
+npm --prefix client install
+npm --prefix server install
+```
+
+### Environment Variable Configuration
+
+Copy the environment templates and fill in your credentials (`server/.env` is ignored by Git):
+```bash
 cp server/.env.example server/.env
-```
-
-Configure `server/.env` parameters:
-```ini
-# MongoDB Atlas Connection String
-MONGO_URI=mongodb+srv://<USER>:<PASSWORD>@<CLUSTER>.mongodb.net/driftlogg?retryWrites=true&w=majority
-
-# Port for the Express API
-PORT=5000
-
-# Frontend origin allowed by CORS
-CLIENT_URL=http://localhost:5173
-
-# Secret key for signing JWT tokens (generate a long random string)
-JWT_SECRET=your_locally_generated_secret_key_here
-
-# Environment mode
-NODE_ENV=development
-
-# Optional: Custom DNS servers if Atlas SRV lookup requires explicit resolvers
-DNS_SERVERS=8.8.8.8,1.1.1.1
-```
-
-### 2. Frontend (`client/.env`)
-Optional in development (defaults to `http://localhost:5000/api`). For custom API ports or production builds:
-```bash
-# On Windows (PowerShell):
-Copy-Item client/.env.example client/.env
-
-# On Linux / macOS:
 cp client/.env.example client/.env
 ```
+
+Key `server/.env` variables:
 ```ini
-VITE_API_URL=http://localhost:5000/api
+MONGO_URI=mongodb+srv://<USER>:<PASSWORD>@<CLUSTER>.mongodb.net/driftlogg?retryWrites=true&w=majority
+PORT=5000
+CLIENT_URL=http://localhost:5173
+JWT_SECRET=<generate-64-char-random-hex>
+NODE_ENV=development
 ```
 
-Verify backend database connectivity:
+### Run Locally
 ```bash
-npm --prefix server run db:check
-```
-*Expected output: `Database connection OK`.*
-
----
-
-## Running Frontend & Backend
-
-You can run both tiers concurrently or in separate terminals:
-
-### Terminal 1: Backend API Server
-```bash
+# Terminal 1: Backend API (http://localhost:5000/api & /api-docs)
 npm --prefix server run dev
-# or from root: npm run server:dev
+
+# Terminal 2: Frontend Client (http://localhost:5173)
+npm --prefix client run dev -- --port 5173
 ```
-*The Express API will start on `http://localhost:5000/api` with health checks available at `http://localhost:5000/api/health` and `http://localhost:5000/health`.*
-
-### Terminal 2: Frontend Client
-```bash
-npm --prefix client run dev
-# or from root: npm run dev
-```
-*The React Vite development server will start on `http://localhost:5173` (or configured port).*
-
----
-
-## Production Deployment Guide
-
-### 1. Backend on Render (`render.yaml`)
-- **Runtime:** Node.js
-- **Root Directory:** `server`
-- **Build Command:** `npm install`
-- **Start Command:** `npm start`
-- **Health Check Path:** `/api/health`
-- **Environment Variables:**
-  - `NODE_ENV`: `production`
-  - `PORT`: `10000`
-  - `MONGO_URI`: `mongodb+srv://...`
-  - `JWT_SECRET`: `<strong-random-hex-string>`
-  - `CLIENT_ORIGIN`: `https://your-driftlogg-client.vercel.app`
-
-### 2. Frontend on Vercel
-- **Framework Preset:** Vite
-- **Root Directory:** `client`
-- **Build Command:** `npm run build`
-- **Output Directory:** `dist`
-- **Install Command:** `npm install`
-- **Environment Variables:**
-  - `VITE_API_URL`: `https://your-driftlogg-api.onrender.com/api`
-- **SPA Rewrites:** Automatically handled by `client/vercel.json`.
 
 ---
 
 ## Running Automated Tests
 
-The backend includes a comprehensive automated test suite of **112 tests across 46 suites**. Tests run against an isolated in-memory MongoDB server (`mongodb-memory-server`) and do not alter production or Atlas data.
+Tests run against an isolated `mongodb-memory-server` instance without touching Atlas data:
 
 ```bash
-cd server
-npm test
+npm --prefix server test
+npm --prefix client run build
 ```
-
-### Test Suite Structure
-- `tests/auth.test.js`: Authentication, cookie issuance, profile updates, and role enforcement.
-- `tests/connection.test.js`: Connection URI redaction, placeholder detection, and schema initialization.
-- `tests/deploy_pipeline.test.js`: Deployment preflight stages, case sensitivity, and rule traps.
-- `tests/phase1_routes.test.js`: Core REST endpoint validation.
-- `tests/phase2_analyzer_ingest_security.test.js`: Lockfile parser, OSV sweep, and CISA KEV detection.
-- `tests/phase3_analyzer_enrich_scoring.test.js`: Metadata enrichment, e18e replacement, and scoring formula.
-- `tests/phase4_e2e_scan_pipeline.test.js`: End-to-end scan lifecycle and background worker execution.
-- `tests/services.test.js`: User workspaces, team permissions, and scan history.
 
 ---
 
 ## API Overview
 
-All API endpoints are mounted under `/api`:
+Interactive documentation is served at `/api-docs` ([Live Swagger UI](https://driftlogg-api.onrender.com/api-docs)).
 
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Public | System status and database connectivity ping |
-| `POST` | `/api/auth/register` | Public | Registers a new user and sets HTTP-only session cookie |
-| `POST` | `/api/auth/login` | Public | Authenticates credentials and issues session cookie |
-| `POST` | `/api/auth/logout` | Authenticated | Clears the session cookie |
-| `GET` | `/api/auth/me` | Authenticated | Retrieves current logged-in user details |
-| `GET` | `/api/auth/summary` | Authenticated | Retrieves user's workspace project and scan metrics |
-| `PATCH`| `/api/auth/profile` | Authenticated | Updates user profile name and timezone |
-| `GET` | `/api/projects` | Authenticated | Lists all projects within user's workspace |
-| `POST` | `/api/projects` | Authenticated | Creates a new monitored project |
-| `GET` | `/api/projects/:id` | Authenticated | Retrieves specific project details and scan summary |
-| `DELETE`| `/api/projects/:id`| Authenticated | Archives or removes project data |
-| `POST` | `/api/projects/:id/scans` | Authenticated | Starts a background dependency analysis scan |
-| `GET` | `/api/scans/:id` | Authenticated | Polls real-time progress and logs of a scan |
-| `GET` | `/api/projects/:id/report` | Authenticated | Retrieves detailed dependency risk reports |
-| `POST` | `/api/projects/:id/deployment-scan` | Authenticated | Triggers deployment preflight analysis |
-| `GET` | `/api/deployment-scans/:id` | Authenticated | Retrieves preflight status and fix plan |
-| `GET` | `/api/admin/stats` | Super Admin | Global telemetry and platform-wide statistics |
-
----
-
-## Database Overview
-
-DriftLogg uses MongoDB with Mongoose ODM schemas:
-
-- **User (`users`):** Stores credentials (bcrypt hashed), roles (`user`, `admin`), profile data.
-- **Workspace (`workspaces`):** Multi-tenant organization boundaries for projects.
-- **Membership (`memberships`):** User-to-workspace mapping with role controls.
-- **Project (`projects`):** Monitored codebases, source metadata (`github_repo` or `package_json`).
-- **Scan (`scans`):** Historical record of scan executions, verdicts, overall scores, and execution logs.
-- **Dependency (`dependencies`):** Extracted packages with semantic versioning flags and direct/transitive indicators.
-- **RiskReport (`riskreports`):** Detailed security findings, CVE identifiers, EPSS probabilities, and replacement suggestions.
-- **DeploymentScan (`deploymentscans`):** Deployment preflight findings, targets (Vercel, Render, Docker), and actionable fix instructions.
-- **PackageCache (`packagecaches`):** Cached external advisory and ecosystem queries to optimize scan performance.
+| `GET` | `/api/health` | Public | Server & MongoDB readiness check |
+| `POST` | `/api/auth/register` | Public | Register account & issue `httpOnly` JWT cookie |
+| `POST` | `/api/auth/login` | Public | Authenticate & issue `httpOnly` JWT cookie |
+| `POST` | `/api/auth/logout` | Authenticated | Clear session cookie |
+| `GET` | `/api/auth/me` | Authenticated | Get active user profile |
+| `GET` | `/api/auth/summary` | Authenticated | Workspace & monthly scan quota stats |
+| `PUT` | `/api/auth/github-token` | Authenticated | Save AES-256-GCM encrypted GitHub PAT |
+| `GET` | `/api/projects` | Authenticated | List accessible workspace projects |
+| `POST` | `/api/projects` | Authenticated | Create project (GitHub URL or `package.json`) |
+| `PATCH` | `/api/projects/:id` | Authenticated | Rename project or link GitHub repository URL |
+| `DELETE` | `/api/projects/:id` | Authenticated | Cascade delete project & all scan/report records |
+| `POST` | `/api/projects/:id/scans` | Authenticated | Trigger 4-stage dependency risk scan |
+| `GET` | `/api/scans/:id` | Authenticated | Poll dependency scan status & execution logs |
+| `GET` | `/api/projects/:id/report` | Authenticated | Fetch latest dependency risk reports |
+| `POST` | `/api/projects/:id/deployment-scan` | Authenticated | Trigger 5-stage deployment readiness scan (`400 SOURCE_CODE_REQUIRED` if no repo URL) |
+| `GET` | `/api/deployment-scans/:id` | Authenticated | Poll deployment scan findings, `inspectedFiles`, & fix plan |
+| `GET` | `/api/admin/*` | Super Admin | Global stats, user role governance, & cache purge |
 
 ---
 
 ## Security Considerations
 
-- **Credential Isolation:** `.env` files are strictly excluded from source control via `.gitignore`.
-- **HTTP-Only Cookies:** Authentication tokens are stored in secure, `httpOnly`, `SameSite` cookies to protect against Cross-Site Scripting (XSS) token extraction.
-- **Strict CORS Policy:** The backend restricts origins strictly to the configured frontend URL and explicitly requires credentials.
-- **Brute-Force Rate Limiting:** Authentication routes (`/login`, `/register`) are guarded by `express-rate-limit` to prevent credential stuffing.
-- **Deterministic Scanning:** Scans run using programmatic rule engines and direct vulnerability feeds rather than unconstrained AI heuristics.
+- **Secret Isolation:** `.env` files are excluded via `.gitignore`; user GitHub PATs are encrypted at rest using AES-256-GCM (`server/src/utils/crypto.js`).
+- **HTTP-Only Cross-Origin Cookies:** Production JWT cookies enforce `httpOnly: true`, `secure: true`, and `sameSite: "none"` behind Render's reverse proxy (`trust proxy: 1`).
+- **Strict CORS & Helmet:** Origin validation restricts credentialed requests to configured Vercel/localhost origins with `helmet` headers enabled.
+- **SSRF Protection:** `validateGitHubRepoUrl` blocks non-HTTPS schemes, non-`github.com` hosts, query strings, fragments, and path traversal (`..`).
 
 ---
 
 ## Current Limitations & Roadmap
 
-### Current Limitations
-- Package ingestion currently focuses on the JavaScript / Node.js ecosystem (`package.json`, `package-lock.json`).
-- GitHub repository cloning relies on public repository accessibility or inline manifest payloads.
-
-### Roadmap
-- [ ] Multi-ecosystem expansion (Python `requirements.txt`/`pyproject.toml`, Go `go.mod`, Rust `Cargo.toml`).
-- [ ] Automated Pull Request generation with non-breaking dependency upgrades.
-- [ ] CI/CD pipeline integration plugins (GitHub Actions, GitLab CI).
-- [ ] Webhook alerts for newly disclosed zero-day vulnerabilities in existing project snapshots.
+- **Current Ecosystem Scope:** Active dependency & AST rules target the Node.js / JavaScript / TypeScript ecosystem (`package.json`). Repositories using Python (`requirements.txt` / `pyproject.toml`), Go (`go.mod`), Java (`pom.xml` / `build.gradle`), or Rust (`Cargo.toml`) return a structured **"Coming Soon"** status.
+- **Roadmap:**
+  - [ ] Full dependency & deployment rule support for Python, Go, Java, and Rust.
+  - [ ] Automated GitHub Pull Request creation from generated `.patch` fix plans.
+  - [ ] Webhook notifications for newly disclosed CISA KEV advisories.
 
 ---
 
-## Contributors
+## Team Contributions
 
-DriftLogg is designed and developed by :
-
-- **Aditya** — GitHub: [@Aditya4453](https://github.com/Aditya4453)
-- **Dhriti** — GitHub: [@dhriti-gupta-06](https://github.com/dhriti-gupta-06)
-- **Samridhi** — GitHub: [@justsamridhi](https://github.com/justsamridhi)
+- **Aditya** ([@Aditya4453](https://github.com/Aditya4453)) — Full-stack architecture, 4-stage dependency risk analyzer (OSV, CISA KEV, FIRST EPSS, e18e), 5-stage AST Deployment Readiness Predictor & Inspected Files reporting, Project CRUD + Search/Filter/Pagination, Universal GitHub ingestion, and Render + Vercel production hardening.
+- **Samriddhi** ([@justsamridhi](https://github.com/justsamridhi)) — Two-role RBAC governance, Admin Console (`/admin`), idempotent demo user seeding, PackageCache telemetry & Force Fresh Scan controls, and global HTTP 429 rate-limit interception.
+- **Ritik** — Project UI workflows, Mongoose database layer & connection hardening, security middleware verification, and end-to-end QA testing.
 
 ---
 
 ## License
 
-This project is currently developed as an internal university project. All rights reserved by the project contributors.
+Developed as part of the CS1237 course project. All rights reserved by the contributors.

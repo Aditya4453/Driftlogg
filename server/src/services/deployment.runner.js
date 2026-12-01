@@ -172,6 +172,8 @@ export function executeDeploymentScanInBackground(
         packageManager: report.snapshot?.packageManager || "npm",
         findings: report.findings || [],
         fixPlan: report.fixPlan || null,
+        inspectedFiles: report.inspectedFiles || null,
+        unsupportedEcosystem: report.unsupportedEcosystem || null,
         completedAt: new Date(),
       })
 

@@ -22,6 +22,25 @@ export async function runDependencyAnalysis(input, logger = null) {
   // Stage 1: Manifest Ingest
   const manifest = await ingestManifest(input, logger)
 
+  // Return structured Coming Soon status for Python, Go, Java, Rust repositories
+  if (manifest?.status === "coming_soon") {
+    return {
+      ...manifest,
+      reports: [],
+      summary: {
+        totalDependencies: 0,
+        highRiskCount: 0,
+        mediumRiskCount: 0,
+        lowRiskCount: 0,
+        overallScore: 100,
+        verdict: "ready",
+      },
+      sourcesUnavailable: [],
+      cacheStats: { hits: 0, misses: 0 },
+      ruleVersion: RULE_VERSION,
+    }
+  }
+
   // Stage 2: Security Sweep
   const security = await analyzeSecurity(manifest.dependencies, logger)
 

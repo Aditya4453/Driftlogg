@@ -7,6 +7,7 @@ import {
   deleteProject,
   getProjectForUser,
   listProjectsForUser,
+  updateProject,
 } from "../services/project.service.js"
 import { AppError } from "../utils/errors.js"
 
@@ -87,6 +88,68 @@ router.get(
     try {
       const project = await getProjectForUser(req.user, req.params.projectId)
       res.status(200).json(project)
+    } catch (err) {
+      next(err)
+    }
+  },
+)
+
+// PATCH /api/projects/:projectId -> update project fields (rename / update GitHub URL)
+router.patch(
+  "/:projectId",
+  validateObjectIds("projectId"),
+  async (req, res, next) => {
+    try {
+      const {
+        name,
+        description,
+        repositoryUrl,
+        repoUrl,
+        packageJson,
+        packageLockJson,
+        sourceType,
+      } = req.body || {}
+
+      const updates = {}
+      if (name !== undefined) {
+        if (typeof name !== "string" || !name.trim()) {
+          return next(new AppError("Project name cannot be empty", 400))
+        }
+        updates.name = name.trim()
+      }
+      if (description !== undefined) {
+        updates.description =
+          typeof description === "string" ? description.trim() : ""
+      }
+
+      const newRepoUrl = repositoryUrl !== undefined ? repositoryUrl : repoUrl
+      if (newRepoUrl !== undefined) {
+        const trimmed = String(newRepoUrl).trim()
+        if (trimmed) {
+          const parsed = validateGitHubRepoUrl(trimmed)
+          if (!parsed) {
+            return next(
+              new AppError(
+                "Valid GitHub repository URL is required (e.g., https://github.com/owner/repo)",
+                400,
+              ),
+            )
+          }
+          updates.repositoryUrl = trimmed
+          updates.sourceType = "github_repo"
+        } else {
+          updates.repositoryUrl = ""
+        }
+      }
+
+      if (packageJson !== undefined) updates.packageJson = packageJson
+      if (packageLockJson !== undefined) updates.packageLockJson = packageLockJson
+      if (sourceType !== undefined && updates.sourceType === undefined) {
+        updates.sourceType = sourceType
+      }
+
+      const updated = await updateProject(req.user, req.params.projectId, updates)
+      res.status(200).json(updated)
     } catch (err) {
       next(err)
     }

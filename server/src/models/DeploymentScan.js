@@ -81,6 +81,14 @@ const deploymentScanSchema = new Schema(
       type: Schema.Types.Mixed,
       default: null,
     },
+    inspectedFiles: {
+      type: Schema.Types.Mixed,
+      default: null,
+    },
+    unsupportedEcosystem: {
+      type: Schema.Types.Mixed,
+      default: null,
+    },
     logs: {
       type: [deploymentLogSchema],
       default: [],

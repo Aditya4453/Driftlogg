@@ -9,6 +9,7 @@
  */
 
 import { sortFindings } from "./findings.js"
+import { buildInspectedFilesSummary } from "./deploy.report.stage.js"
 
 const SEVERITY_BASE_POINTS = {
   blocker: 25,
@@ -30,7 +31,7 @@ export async function runScoringStage(
   allFindings = [],
   options = {},
 ) {
-  const onTrace = options.onTrace || (() => {})
+  const onTrace = options.onTrace || (() => { })
   const trace = (msg) => onTrace(`[deploy-score] ${msg}`)
 
   trace(
@@ -102,6 +103,9 @@ export async function runScoringStage(
     `Scoring complete: Score=${score}/100, Verdict=${verdict}, Confidence=${overallConfidence}, Coverage=${coverage}%`,
   )
 
+  // Build inspected files summary (Phase 1 config files & Phase 2 source AST files)
+  const inspectedFiles = buildInspectedFilesSummary(snapshot, sortedFindings)
+
   return {
     score,
     verdict,
@@ -110,6 +114,7 @@ export async function runScoringStage(
     target: snapshot?.target || "all",
     findings: sortedFindings,
     fixPlan,
+    inspectedFiles,
   }
 }
 
@@ -139,11 +144,9 @@ function buildFixPlan(findings) {
   const summary =
     totalPatches === 0
       ? "No automated fixes available for reported findings."
-      : `${totalPatches} automated ${
-          totalPatches === 1 ? "patch" : "patches"
-        } prepared across ${files.length} ${
-          files.length === 1 ? "file" : "files"
-        }.`
+      : `${totalPatches} automated ${totalPatches === 1 ? "patch" : "patches"
+      } prepared across ${files.length} ${files.length === 1 ? "file" : "files"
+      }.`
 
   return {
     summary,

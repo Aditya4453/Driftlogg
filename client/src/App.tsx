@@ -491,6 +491,34 @@ export default function App() {
     })
   }
 
+  const handleUpdateProject = async (
+    projectId: string,
+    updates: { name: string; repositoryUrl?: string },
+  ): Promise<Project> => {
+    const updated = await projectService.updateProject(projectId, updates)
+    setProjects((prev) =>
+      prev.map((p) => (p._id === projectId ? updated : p)),
+    )
+    refreshSummary()
+    return updated
+  }
+
+  const handleDeleteProject = async (projectId: string): Promise<void> => {
+    await projectService.deleteProject(projectId)
+    setProjects((prev) => {
+      const next = prev.filter((p) => p._id !== projectId)
+      if (activeProjectId === projectId) {
+        setActiveProjectId(next[0]?._id || null)
+        setReports([])
+      }
+      return next
+    })
+    if (page === "project" && activeProjectId === projectId) {
+      setPage("projects")
+    }
+    refreshSummary()
+  }
+
   const rateLimitBannerElement = rateLimitBanner ? (
     <div
       role="alert"
@@ -612,6 +640,8 @@ export default function App() {
           projects={projects}
           onOpen={openProject}
           onScan={() => setPage("scan")}
+          onUpdateProject={handleUpdateProject}
+          onDeleteProject={handleDeleteProject}
         />
       ) : page === "scan" ? (
         <ScanPage
@@ -780,6 +810,8 @@ export default function App() {
           onGoBack={goDashboard}
           onRunScan={() => setPage("scan")}
           onForceFreshScan={handleForceFreshScan}
+          onUpdateProject={handleUpdateProject}
+          onDeleteProject={handleDeleteProject}
         />
       )}
 

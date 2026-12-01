@@ -424,12 +424,19 @@ td:first-child strong { color: var(--text); }.package-cube, .reason-list span, .
 .command-heading.compact h1 { font-size: clamp(30px, 4vw, 46px); }
 .command-heading.compact .primary-button { margin-top: 12px; }
 
-.directory-map { margin-top: 48px; }
-.directory-axis, .directory-row { display: grid; grid-template-columns: 90px minmax(240px, 1.1fr) .55fr 1fr; align-items: center; }
+.directory-map { margin-top: 28px; }
+.directory-axis, .directory-row { display: grid; grid-template-columns: 90px minmax(220px, 1.1fr) .5fr 1fr 165px; align-items: center; gap: 12px; }
 .directory-axis { padding: 0 22px 11px; color: var(--muted); font: 8px 'DM Mono'; letter-spacing: .08em; text-transform: uppercase; }
-.directory-row { width: 100%; min-height: 104px; padding: 16px 22px; border: 0; border-top: 1px solid var(--line); color: var(--text-2); background: transparent; text-align: left; transition: .2s ease; }
+.directory-row { width: 100%; min-height: 98px; padding: 16px 22px; border: 0; border-top: 1px solid var(--line); color: var(--text-2); background: transparent; text-align: left; transition: .2s ease; cursor: pointer; }
 .directory-row:last-child { border-bottom: 1px solid var(--line); }
 .directory-row:hover { padding-left: 28px; background: linear-gradient(90deg, rgba(212,255,0,.06), transparent 70%); }
+.directory-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 32px; }
+.directory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.directory-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.directory-action-btn { padding: 5px 10px; border: 1px solid #263246; border-radius: 6px; background: #0e1522; color: #cbd5e1; font-size: 11px; font-weight: 500; transition: .18s; }
+.directory-action-btn:hover { border-color: #6578ff; color: #ffffff; background: #172133; }
+.directory-action-btn.danger:hover { border-color: rgba(239, 68, 68, 0.7); color: #fecaca; background: rgba(127, 29, 29, 0.35); }
+.directory-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: #0b111b; font-size: 12px; color: var(--muted); }
 .priority-code { width: fit-content; padding: 5px 7px; border: 1px solid; border-radius: 4px; font: 500 8px 'DM Mono'; }
 .needs-review .priority-code { color: var(--coral); border-color: rgba(255,107,87,.3); background: rgba(255,107,87,.06); }
 .is-ready .priority-code { color: var(--lime); border-color: rgba(212,255,0,.25); background: rgba(212,255,0,.05); }

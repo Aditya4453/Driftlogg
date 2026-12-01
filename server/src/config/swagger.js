@@ -617,6 +617,37 @@ export const swaggerSpec = {
           404: { description: "Project not found" },
         },
       },
+      patch: {
+        tags: ["Projects"],
+        summary: "Update project name or linked GitHub repository URL",
+        security: [{ cookieAuth: [] }],
+        parameters: [{ $ref: "#/components/parameters/ProjectIdParam" }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  description: { type: "string" },
+                  repositoryUrl: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Updated project",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Project" } } },
+          },
+          400: { description: "Validation error or invalid GitHub URL" },
+          401: { description: "Unauthorized" },
+          403: { description: "Forbidden" },
+          404: { description: "Project not found" },
+        },
+      },
       delete: {
         tags: ["Projects"],
         summary: "Delete a project and its scan history",

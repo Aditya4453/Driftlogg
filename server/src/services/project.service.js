@@ -1,5 +1,6 @@
 import {
   Dependency,
+  DeploymentScan,
   Membership,
   Project,
   RiskReport,
@@ -22,6 +23,7 @@ const EDITABLE_FIELDS = [
   "name",
   "description",
   "repositoryUrl",
+  "sourceType",
   "packageJson",
   "packageLockJson",
 ]
@@ -171,6 +173,8 @@ export async function deleteProject(actor, projectId) {
   await Dependency.deleteMany({ project: project._id })
 
   await Scan.deleteMany({ project: project._id })
+
+  await DeploymentScan.deleteMany({ projectId: project._id })
 
   await Project.deleteOne({ _id: project._id })
 }

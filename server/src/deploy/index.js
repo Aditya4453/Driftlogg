@@ -10,6 +10,7 @@ import { runConfigStage } from "./deploy.config.stage.js"
 import { runCodeStage } from "./deploy.code.stage.js"
 import { runBootStage } from "./deploy.boot.stage.js"
 import { runScoringStage } from "./deploy.scoring.stage.js"
+import { buildInspectedFilesSummary } from "./deploy.report.stage.js"
 import { formatTraceLine } from "./findings.js"
 
 export * from "./findings.js"
@@ -19,6 +20,7 @@ export * from "./deploy.config.stage.js"
 export * from "./deploy.code.stage.js"
 export * from "./deploy.boot.stage.js"
 export * from "./deploy.scoring.stage.js"
+export * from "./deploy.report.stage.js"
 export * from "./rules/index.js"
 
 /**
@@ -30,7 +32,7 @@ export * from "./rules/index.js"
  * @returns {Promise<object>} Complete deployment readiness assessment report
  */
 export async function runDeploymentErrorPipeline(input, options = {}) {
-  const onTrace = options.onTrace || (() => {})
+  const onTrace = options.onTrace || (() => { })
   const emitTrace = (stage, msg) => onTrace(`[deploy-${stage}] ${msg}`)
   const emitFindingTrace = (stage, finding) =>
     onTrace(formatTraceLine(stage, finding))
@@ -47,6 +49,32 @@ export async function runDeploymentErrorPipeline(input, options = {}) {
   const ingestFindings = ingestResult.findings || []
   for (const f of ingestFindings) {
     emitFindingTrace("ingest", f)
+  }
+
+  // Handle unsupported ecosystems (Python, Go, Java, Rust) cleanly with "Coming Soon"
+  if (ingestResult.status === "coming_soon") {
+    const inspectedFiles = buildInspectedFilesSummary(snapshot, ingestFindings)
+    emitTrace("score", ingestResult.message)
+    return {
+      status: "coming_soon",
+      label: "Coming Soon",
+      ecosystem: ingestResult.ecosystem,
+      manifest: ingestResult.manifest,
+      message: ingestResult.message,
+      unsupportedEcosystem: ingestResult.unsupportedEcosystem,
+      score: null,
+      verdict: null,
+      confidence: "confirmed",
+      coverage: snapshot?.completeness?.coverage ?? 100,
+      target: snapshot?.target || "all",
+      findings: ingestFindings,
+      fixPlan: {
+        summary: ingestResult.message,
+        files: [],
+      },
+      inspectedFiles,
+      snapshot,
+    }
   }
 
   // STAGES 2 & 3: Run Config & Secrets and Code Traps concurrently in parallel
@@ -106,5 +134,8 @@ export async function runDeploymentErrorPipeline(input, options = {}) {
     `Pipeline completed: verdict=${report.verdict}, score=${report.score}/100, findings=${report.findings.length}`,
   )
 
-  return report
+  return {
+    ...report,
+    snapshot,
+  }
 }

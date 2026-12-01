@@ -9,6 +9,7 @@
 import pLimit from "p-limit"
 import { RepoSnapshot } from "./repo-snapshot.js"
 import { createFinding, formatTraceLine } from "./findings.js"
+import { detectUnsupportedEcosystem } from "../utils/ecosystem.js"
 
 const MAX_FILE_SIZE_BYTES = 300 * 1024 // 300 KB
 const MAX_CONCURRENT_FETCHES = 8
@@ -127,6 +128,44 @@ export async function runIngestStage(input, options = {}) {
         }),
       )
     }
+    const hasNodeManifest = snapshot.tree.some(
+      (e) =>
+        e &&
+        typeof e.path === "string" &&
+        (e.path === "package.json" || e.path.endsWith("/package.json")),
+    )
+    const unsupported = !hasNodeManifest
+      ? detectUnsupportedEcosystem(snapshot.tree)
+      : null
+
+    if (unsupported) {
+      trace(unsupported.message)
+      fixtureFindings.push(
+        createFinding({
+          ruleId: "INGEST_ECOSYSTEM_COMING_SOON",
+          stage: "ingest",
+          severity: "info",
+          confidence: "confirmed",
+          file: unsupported.manifest,
+          line: 1,
+          snippet: `Detected ${unsupported.ecosystem} manifest (${unsupported.manifest})`,
+          platform: "all",
+          message: unsupported.message,
+          fix: null,
+        }),
+      )
+      return {
+        snapshot,
+        findings: fixtureFindings,
+        unsupportedEcosystem: unsupported,
+        status: unsupported.status,
+        label: unsupported.label,
+        ecosystem: unsupported.ecosystem,
+        manifest: unsupported.manifest,
+        message: unsupported.message,
+      }
+    }
+
     return { snapshot, findings: fixtureFindings }
   }
 
@@ -415,6 +454,44 @@ export async function runIngestStage(input, options = {}) {
         fix: null,
       }),
     )
+  }
+
+  const hasNodeManifest = casePreservedTree.some(
+    (e) =>
+      e &&
+      typeof e.path === "string" &&
+      (e.path === "package.json" || e.path.endsWith("/package.json")),
+  )
+  const unsupported = !hasNodeManifest
+    ? detectUnsupportedEcosystem(casePreservedTree)
+    : null
+
+  if (unsupported) {
+    trace(unsupported.message)
+    findings.push(
+      createFinding({
+        ruleId: "INGEST_ECOSYSTEM_COMING_SOON",
+        stage: "ingest",
+        severity: "info",
+        confidence: "confirmed",
+        file: unsupported.manifest,
+        line: 1,
+        snippet: `Detected ${unsupported.ecosystem} manifest (${unsupported.manifest})`,
+        platform: "all",
+        message: unsupported.message,
+        fix: null,
+      }),
+    )
+    return {
+      snapshot,
+      findings,
+      unsupportedEcosystem: unsupported,
+      status: unsupported.status,
+      label: unsupported.label,
+      ecosystem: unsupported.ecosystem,
+      manifest: unsupported.manifest,
+      message: unsupported.message,
+    }
   }
 
   return { snapshot, findings }

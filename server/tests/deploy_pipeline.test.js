@@ -818,4 +818,104 @@ describe("Deployment Error Pipeline", () => {
       )
     })
   })
+
+  // -------------------------------------------------------------
+  // 9. Inspected Files & Coverage Summary (Phase 1 & Phase 2)
+  // -------------------------------------------------------------
+  describe("Inspected Files & Coverage Summary (Phase 1 & Phase 2)", () => {
+    it("populates inspectedFiles.phase1Files and inspectedFiles.phase2Summary on repo analysis", async () => {
+      const report = await runDeploymentErrorPipeline({
+        tree: [
+          { path: "package.json", type: "blob" },
+          { path: "package-lock.json", type: "blob" },
+          { path: "render.yaml", type: "blob" },
+          { path: ".gitignore", type: "blob" },
+          { path: "server.js", type: "blob" },
+          { path: "src/utils.js", type: "blob" },
+          { path: "src/Button.tsx", type: "blob" },
+        ],
+        files: {
+          "package.json": JSON.stringify({
+            name: "inspected-app",
+            version: "1.0.0",
+            engines: { node: ">=20.0.0" },
+            scripts: { start: "node server.js" },
+          }),
+          "render.yaml":
+            "services:\n  - type: web\n    name: app\n    startCommand: node server.js\n",
+          ".gitignore": "node_modules/\n.env\n",
+          "server.js":
+            "const http = require('http'); http.createServer().listen(process.env.PORT || 3000);",
+          "src/utils.js": "export const add = (a, b) => a + b;",
+          "src/Button.tsx": "export const Button = () => null;",
+        },
+      })
+
+      assert.ok(
+        report.inspectedFiles,
+        "report must include inspectedFiles summary",
+      )
+      assert.ok(
+        Array.isArray(report.inspectedFiles.phase1Files),
+        "phase1Files must be an array",
+      )
+      assert.ok(
+        report.inspectedFiles.phase1Files.length > 0,
+        "phase1Files must contain cataloged config files",
+      )
+
+      const scannedPkg = report.inspectedFiles.phase1Files.find(
+        (f) => f.path === "package.json",
+      )
+      assert.ok(scannedPkg)
+      assert.equal(scannedPkg.status, "scanned")
+      assert.equal(scannedPkg.category, "manifest")
+
+      const missingVercel = report.inspectedFiles.phase1Files.find(
+        (f) => f.path === "vercel.json",
+      )
+      assert.ok(missingVercel)
+      assert.equal(missingVercel.status, "missing")
+      assert.equal(missingVercel.category, "platform")
+
+      const phase2 = report.inspectedFiles.phase2Summary
+      assert.equal(phase2.totalSourceFilesScanned, 3)
+      assert.deepEqual(phase2.scannedExtensions, [
+        ".js",
+        ".jsx",
+        ".ts",
+        ".tsx",
+      ])
+      assert.ok(phase2.scannedFileList.includes("server.js"))
+      assert.ok(phase2.scannedFileList.includes("src/utils.js"))
+      assert.ok(phase2.scannedFileList.includes("src/Button.tsx"))
+    })
+
+    it("returns structured Coming Soon status for Python, Go, Java, and Rust repositories", async () => {
+      const cases = [
+        { manifest: "requirements.txt", ecosystem: "Python", content: "flask==3.0.0\n" },
+        { manifest: "go.mod", ecosystem: "Go", content: "module example.com/app\ngo 1.22\n" },
+        { manifest: "pom.xml", ecosystem: "Java", content: "<project></project>" },
+        { manifest: "Cargo.toml", ecosystem: "Rust", content: "[package]\nname = \"app\"\n" },
+      ]
+
+      for (const c of cases) {
+        const report = await runDeploymentErrorPipeline({
+          files: {
+            [c.manifest]: c.content,
+          },
+        })
+
+        assert.equal(report.status, "coming_soon")
+        assert.equal(report.label, "Coming Soon")
+        assert.equal(report.unsupportedEcosystem?.ecosystem, c.ecosystem)
+        assert.equal(report.unsupportedEcosystem?.manifest, c.manifest)
+        assert.ok(
+          report.findings.some(
+            (f) => f.ruleId === "INGEST_ECOSYSTEM_COMING_SOON",
+          ),
+        )
+      }
+    })
+  })
 })
