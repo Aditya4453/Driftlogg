@@ -29,7 +29,8 @@
     "module-replacements": "^3.4.0",
     "mongoose": "^9.12.1",
     "p-limit": "^7.3.3",
-    "semver": "^7.8.6"
+    "semver": "^7.8.6",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "mongodb-memory-server": "^11.3.0",

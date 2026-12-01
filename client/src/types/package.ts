@@ -19,6 +19,12 @@ export interface PackageDependency {
     deprecated?: boolean
   }
   suggestion?: string
+  evidence?: Array<Record<string, unknown>>
+  replacement?: {
+    name: string
+    reason?: string
+    source?: string
+  }
   isDirect?: boolean
   dependencyType?: string
   workspace?: string

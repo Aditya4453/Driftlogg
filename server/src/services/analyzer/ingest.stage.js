@@ -71,6 +71,7 @@ async function fetchGitHubFile(
   isOptional = false,
   branch = null,
   logger = null,
+  githubToken = null,
 ) {
   const refParam = branch ? `?ref=${encodeURIComponent(branch)}` : ""
   const url = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}${refParam}`
@@ -78,8 +79,9 @@ async function fetchGitHubFile(
     "User-Agent": "DriftLogg-Analyzer",
     Accept: "application/vnd.github.v3+json",
   }
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
+  const effectiveToken = githubToken || process.env.GITHUB_TOKEN
+  if (effectiveToken) {
+    headers.Authorization = `Bearer ${effectiveToken}`
   }
 
   let res
@@ -158,14 +160,21 @@ async function fetchGitHubFile(
 /**
  * Queries GitHub Git Trees API for recursive repository structure.
  */
-async function fetchGitHubTree(owner, repo, treeSha = "HEAD", logger = null) {
+async function fetchGitHubTree(
+  owner,
+  repo,
+  treeSha = "HEAD",
+  logger = null,
+  githubToken = null,
+) {
   const url = `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`
   const headers = {
     "User-Agent": "DriftLogg-Analyzer",
     Accept: "application/vnd.github.v3+json",
   }
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
+  const effectiveToken = githubToken || process.env.GITHUB_TOKEN
+  if (effectiveToken) {
+    headers.Authorization = `Bearer ${effectiveToken}`
   }
 
   let res
@@ -384,7 +393,7 @@ function isVersionUnpinned(version) {
  * @param {object} [logger=null]
  */
 export async function ingestManifest(
-  { sourceType, repositoryUrl, packageJson, packageLockJson },
+  { sourceType, repositoryUrl, packageJson, packageLockJson, githubToken },
   logger = null,
 ) {
   let pkgObj = null
@@ -416,6 +425,7 @@ export async function ingestManifest(
         false,
         branch,
         logger,
+        githubToken,
       )
       lockObj = await fetchGitHubFile(
         owner,
@@ -424,6 +434,7 @@ export async function ingestManifest(
         true,
         branch,
         logger,
+        githubToken,
       )
     } else {
       // B. Root repository: check root package.json first
@@ -434,6 +445,7 @@ export async function ingestManifest(
         true,
         branch,
         logger,
+        githubToken,
       )
       if (pkgObj) {
         lockObj = await fetchGitHubFile(
@@ -443,6 +455,7 @@ export async function ingestManifest(
           true,
           branch,
           logger,
+          githubToken,
         )
 
         const rootDepsCount =
@@ -463,6 +476,7 @@ export async function ingestManifest(
               repo,
               branch || "HEAD",
               logger,
+              githubToken,
             )
             const subPaths = tree
               .filter((item) => {
@@ -492,6 +506,7 @@ export async function ingestManifest(
                   true,
                   branch,
                   logger,
+                  githubToken,
                 )
                 if (
                   !subPkg ||
@@ -507,6 +522,7 @@ export async function ingestManifest(
                   true,
                   branch,
                   logger,
+                  githubToken,
                 )
                 manifests.push({
                   dir,
@@ -535,6 +551,7 @@ export async function ingestManifest(
           repo,
           branch || "HEAD",
           logger,
+          githubToken,
         )
         const packagePaths = tree
           .filter((item) => {
@@ -568,6 +585,7 @@ export async function ingestManifest(
             false,
             branch,
             logger,
+            githubToken,
           )
           const lockPath = dir
             ? `${dir}/package-lock.json`
@@ -579,6 +597,7 @@ export async function ingestManifest(
             true,
             branch,
             logger,
+            githubToken,
           )
         } else {
           // Multiple package.json manifests: merge into unified project dependencies
@@ -594,6 +613,7 @@ export async function ingestManifest(
               true,
               branch,
               logger,
+              githubToken,
             )
             if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) continue
             const lockPath = dir
@@ -606,6 +626,7 @@ export async function ingestManifest(
               true,
               branch,
               logger,
+              githubToken,
             )
             manifests.push({ dir, pkgPath, pkgObj: pkg, lockObj: lock })
           }

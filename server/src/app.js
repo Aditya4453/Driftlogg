@@ -2,7 +2,9 @@ import express from "express"
 import helmet from "helmet"
 import cors from "cors"
 import cookieParser from "cookie-parser"
-import { env } from "./config/env.js"
+import swaggerUi from "swagger-ui-express"
+import { env, isProduction } from "./config/env.js"
+import { swaggerSpec } from "./config/swagger.js"
 import healthRoutes from "./routes/health.routes.js"
 import authRoutes from "./routes/auth.routes.js"
 import projectRoutes from "./routes/project.routes.js"
@@ -71,6 +73,25 @@ export function createApp() {
   app.use("/health", healthRoutes)
   app.use("/api/health", healthRoutes)
   app.use("/api/auth", authRoutes)
+
+  // 4a. Swagger / OpenAPI UI (adjust CSP solely for /api-docs so Swagger UI assets work)
+  const defaultCspDirectives = helmet.contentSecurityPolicy.getDefaultDirectives()
+  app.use(
+    "/api-docs",
+    helmet.contentSecurityPolicy({
+      directives: {
+        ...defaultCspDirectives,
+        "script-src": ["'self'", "'unsafe-inline'"],
+        "style-src": ["'self'", "'unsafe-inline'"],
+        "img-src": ["'self'", "data:", "https:"],
+        ...(isProduction() ? {} : { "upgrade-insecure-requests": null }),
+      },
+    }),
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec, {
+      customSiteTitle: "DriftLogg API Documentation",
+    }),
+  )
 
   // 5. Database-dependent feature routes (projects, scans, admin)
   // Protected with requireDatabase so they return a clean 503 if MongoDB is down.

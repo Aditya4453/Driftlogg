@@ -6,6 +6,7 @@ export interface User {
   createdAt: string
   timezone?: string
   twoFactorEnabled?: boolean
+  hasGithubToken?: boolean
 }
 
 export interface UserSummary {

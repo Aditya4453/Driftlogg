@@ -2,6 +2,7 @@ import mongoose from "mongoose"
 import { markScanProcessing, completeScan, failScan } from "./scan.service.js"
 import { runDependencyAnalysis } from "./analyzer/index.js"
 import { createScanLogger } from "./scan.logger.js"
+import { getDecryptedGithubToken } from "./user.service.js"
 
 /**
  * Runs the 4-stage dependency analyzer pipeline in the background for a queued scan.
@@ -11,9 +12,15 @@ import { createScanLogger } from "./scan.logger.js"
  * @param {string|import("mongoose").Types.ObjectId} scanId
  * @param {object} project
  * @param {object} [payload={}]
+ * @param {string|import("mongoose").Types.ObjectId|null} [userId=null]
  * @returns {Promise<void>} Resolves when the background analysis finishes
  */
-export function executeScanInBackground(scanId, project, payload = {}) {
+export function executeScanInBackground(
+  scanId,
+  project,
+  payload = {},
+  userId = null,
+) {
   const logger = createScanLogger(scanId)
 
   const task = async () => {
@@ -22,6 +29,10 @@ export function executeScanInBackground(scanId, project, payload = {}) {
 
       const sourceType = payload.sourceType || project.sourceType
       const repositoryUrl = payload.repositoryUrl || project.repositoryUrl
+      const effectiveUserId = userId || payload?.userId || project?.user
+      const personalGithubToken = effectiveUserId
+        ? await getDecryptedGithubToken(effectiveUserId).catch(() => null)
+        : null
 
       logger.info("runner", "Scan execution pipeline started in background", {
         projectId: project?._id,
@@ -29,6 +40,7 @@ export function executeScanInBackground(scanId, project, payload = {}) {
         sourceType,
         repositoryUrl,
         hasInlinePackageJson: Boolean(payload.packageJson),
+        hasPersonalGithubToken: Boolean(personalGithubToken),
       })
 
       await markScanProcessing(scanId)
@@ -37,6 +49,7 @@ export function executeScanInBackground(scanId, project, payload = {}) {
       const input = {
         sourceType,
         repositoryUrl,
+        githubToken: personalGithubToken || undefined,
         packageJson:
           payload.packageJson !== undefined
             ? payload.packageJson

@@ -60,6 +60,7 @@ export const authService = {
   async updateProfile(data: {
     name?: string
     timezone?: string
+    githubToken?: string | null
   }): Promise<User> {
     const response = await apiClient.patch<User>("/auth/profile", data)
 

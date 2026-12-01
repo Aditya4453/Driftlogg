@@ -2,6 +2,7 @@ import mongoose from "mongoose"
 import { DeploymentScan } from "../models/DeploymentScan.js"
 import { validateGitHubRepoUrl } from "../middleware/security.js"
 import { runDeploymentErrorPipeline } from "../deploy/index.js"
+import { getDecryptedGithubToken } from "./user.service.js"
 
 /**
  * Executes a 5-stage deployment error pipeline scan in the background.
@@ -117,11 +118,16 @@ export function executeDeploymentScanInBackground(
             `Invalid or non-canonical GitHub repository URL: "${project.repositoryUrl}"`,
           )
         }
+        const effectiveUserId = options.userId || project?.user
+        const personalGithubToken = effectiveUserId
+          ? await getDecryptedGithubToken(effectiveUserId).catch(() => null)
+          : null
         pipelineInput = {
           owner: parsedGithub.owner,
           repo: parsedGithub.repo,
           branch: parsedGithub.branch || "main",
           target: requestedTarget,
+          token: personalGithubToken || undefined,
         }
       } else if (project.packageJson || options.packageJson) {
         const rawPkg = options.packageJson || project.packageJson
